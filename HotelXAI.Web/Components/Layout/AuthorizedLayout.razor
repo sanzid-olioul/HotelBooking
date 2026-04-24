@@ -1,0 +1,89 @@
+﻿@using Microsoft.AspNetCore.Components.Authorization
+@inherits LayoutComponentBase
+
+<AuthorizeView>
+    <Authorized Context="authState">
+        <!-- Admin Layout with Sidebar -->
+        <AuthorizeView Roles="Admin">
+            <Authorized>
+                <div class="d-flex min-vh-100">
+                    <!-- Admin Sidebar -->
+                    <aside class="bg-dark text-white p-4" style="width: 250px; min-height: 100vh; overflow-y: auto;">
+                        <a href="/" class="navbar-brand d-flex align-items-center mb-4">
+                            <h5 class="m-0 text-primary text-uppercase fw-bold">HotelXAI</h5>
+                        </a>
+                        <nav class="nav flex-column gap-2">
+                            <a href="/admin/dashboard" class="nav-link text-white">
+                                <i class="bi bi-speedometer2"></i> Dashboard
+                            </a>
+                            <a href="/admin/users" class="nav-link text-white">
+                                <i class="bi bi-people"></i> Users
+                            </a>
+                            <a href="/admin/rooms" class="nav-link text-white">
+                                <i class="bi bi-door-closed"></i> Rooms
+                            </a>
+                            <a href="/admin/bookings" class="nav-link text-white">
+                                <i class="bi bi-calendar-check"></i> Bookings
+                            </a>
+                            <a href="/admin/amenities" class="nav-link text-white">
+                                <i class="bi bi-star"></i> Amenities
+                            </a>
+                            <hr class="bg-white-50" />
+                            <a href="/profile" class="nav-link text-white">
+                                <i class="bi bi-person-circle"></i> My Profile
+                            </a>
+                            <a href="Identity/Account/Logout" class="nav-link text-white">
+                                <i class="bi bi-box-arrow-right"></i> Logout
+                            </a>
+                        </nav>
+                    </aside>
+
+                    <!-- Main Content Area -->
+                    <div class="flex-grow-1 d-flex flex-column">
+                        <!-- Top Bar -->
+                        <div class="bg-white border-bottom p-3 d-flex justify-content-between align-items-center">
+                            <h6 class="m-0">Welcome, @authState.User.Identity?.Name</h6>
+                        </div>
+
+                        <!-- Content -->
+                        <main class="flex-grow-1 p-4 bg-light">
+                            <article class="content">
+                                @Body
+                            </article>
+                        </main>
+                    </div>
+                </div>
+            </Authorized>
+        </AuthorizeView>
+
+        <!-- Non-Admin Authorized Layout -->
+        <AuthorizeView Roles="Admin" Context="adminAuth">
+            <NotAuthorized>
+                <div class="d-flex flex-column min-vh-100">
+                    <LoginDisplay />
+                    <main class="flex-grow-1 py-5 bg-light">
+                        <article class="content px-4">
+                            @Body
+                        </article>
+                    </main>
+                </div>
+            </NotAuthorized>
+        </AuthorizeView>
+    </Authorized>
+
+    <NotAuthorized>
+        <!-- Fallback to Main Layout for Unauthorized -->
+        <div class="d-flex flex-column min-vh-100">
+            <LoginDisplay />
+            <main class="flex-grow-1 py-5 bg-light">
+                <article class="content px-4">
+                    @Body
+                </article>
+            </main>
+        </div>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+
+}

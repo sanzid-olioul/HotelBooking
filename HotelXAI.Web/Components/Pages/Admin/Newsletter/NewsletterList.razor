@@ -1,0 +1,64 @@
+@page "/admin/newsletters"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@using Business.Repository.IRepository
+@using Models
+@inject INewsletterSubscriptionRepository NewsletterSubscriptionRepository
+
+<PageTitle>Newsletter Subscriptions</PageTitle>
+
+<div class="container-xxl py-4">
+    <h3 class="mb-3">Newsletter Subscriptions</h3>
+
+    <div class="card shadow-sm">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Email</th>
+                            <th>Subscribed At</th>
+                            <th>Status</th>
+                            <th>Unsubscribed At</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!subscriptions.Any())
+                        {
+                            <tr>
+                                <td colspan="4" class="text-center py-4">No newsletter subscriptions found.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var subscription in subscriptions)
+                            {
+                                <tr>
+                                    <td>@subscription.Email</td>
+                                    <td>@subscription.SubscribedDate.ToString("yyyy-MM-dd HH:mm")</td>
+                                    <td>
+                                        <span class="badge @(subscription.IsActive ? "bg-success" : "bg-secondary")">
+                                            @(subscription.IsActive ? "Active" : "Inactive")
+                                        </span>
+                                    </td>
+                                    <td>@(subscription.UnsubscribedDate?.ToString("yyyy-MM-dd HH:mm") ?? "-")</td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<NewsletterSubscriptionDTO> subscriptions = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        subscriptions = (await NewsletterSubscriptionRepository.GetAllSubscriptions())
+            .OrderByDescending(x => x.SubscribedDate)
+            .ToList();
+    }
+}

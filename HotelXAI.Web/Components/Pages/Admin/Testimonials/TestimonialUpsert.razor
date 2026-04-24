@@ -1,0 +1,84 @@
+@page "/admin/testimonials/create"
+@page "/admin/testimonials/edit/{Id:int}"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@using Business.Repository.IRepository
+@using Models
+@inject ITestimonialRepository TestimonialRepository
+@inject NavigationManager NavigationManager
+
+<PageTitle>@(Id > 0 ? "Edit Testimonial" : "Create Testimonial")</PageTitle>
+
+<div class="container-xxl py-4">
+    <h3 class="mb-3">@(Id > 0 ? "Edit" : "Create") Testimonial</h3>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <EditForm Model="model" OnValidSubmit="SaveAsync" FormName="TestimonialUpsertForm">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+
+                <div class="mb-3">
+                    <label class="form-label">Client Name</label>
+                    <InputText @bind-Value="model.ClientName" class="form-control" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Profession</label>
+                    <InputText @bind-Value="model.Profession" class="form-control" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Rating (0-5)</label>
+                    <InputNumber @bind-Value="model.Rating" class="form-control" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Image URL</label>
+                    <InputText @bind-Value="model.ImageUrl" class="form-control" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Testimonial</label>
+                    <InputTextArea @bind-Value="model.TestimonialText" class="form-control" rows="5" />
+                </div>
+
+                <div class="form-check mb-3">
+                    <InputCheckbox @bind-Value="model.IsActive" class="form-check-input" />
+                    <label class="form-check-label ms-2">Active</label>
+                </div>
+
+                <button type="submit" class="btn btn-primary me-2">Save</button>
+                <NavLink href="/admin/testimonials" class="btn btn-secondary">Cancel</NavLink>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private TestimonialDTO model = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id > 0)
+        {
+            model = await TestimonialRepository.GetTestimonial(Id);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (Id > 0)
+        {
+            await TestimonialRepository.UpdateTestimonial(Id, model);
+        }
+        else
+        {
+            await TestimonialRepository.CreateTestimonial(model);
+        }
+
+        NavigationManager.NavigateTo("/admin/testimonials");
+    }
+}

@@ -1,0 +1,44 @@
+﻿@inherits LayoutComponentBase
+
+<div class="d-flex flex-column min-vh-100">
+    <LoginDisplay />
+
+    <main class="flex-grow-1 bg-light">
+        <article class="content">
+            @Body
+        </article>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-dark text-white py-5 mt-5">
+        <div class="container-xxl">
+            <div class="row">
+                <div class="col-lg-4 mb-4">
+                    <h5 class="text-primary mb-3">HotelXAI</h5>
+                    <p class="text-muted">Experience luxury with AI-powered room recommendations.</p>
+                </div>
+                <div class="col-lg-4 mb-4">
+                    <h5 class="mb-3">Quick Links</h5>
+                    <ul class="list-unstyled">
+                        <li><NavLink href="/rooms" class="text-muted text-decoration-none">Browse Rooms</NavLink></li>
+                        <li><NavLink href="/xai-search" class="text-muted text-decoration-none">AI Search</NavLink></li>
+                        <li><NavLink href="/about" class="text-muted text-decoration-none">About Us</NavLink></li>
+                        <li><NavLink href="/contact" class="text-muted text-decoration-none">Contact</NavLink></li>
+                    </ul>
+                </div>
+                <div class="col-lg-4 mb-4">
+                    <h5 class="mb-3">Contact Info</h5>
+                    <p class="text-muted">
+                        <i class="fas fa-map-marker-alt me-2"></i> London, UK<br />
+                        <i class="fas fa-phone me-2"></i> +44 123 456 7890<br />
+                        <i class="fas fa-envelope me-2"></i> info@hotelxai.com
+                    </p>
+                </div>
+            </div>
+            <hr class="bg-secondary" />
+            <div class="text-center text-muted">
+                <p>&copy; 2025 HotelXAI. All rights reserved.</p>
+            </div>
+        </div>
+    </footer>
+</div>

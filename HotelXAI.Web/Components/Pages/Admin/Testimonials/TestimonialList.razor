@@ -1,0 +1,88 @@
+@page "/admin/testimonials"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@using Business.Repository.IRepository
+@using Models
+@inject ITestimonialRepository TestimonialRepository
+@inject IJSRuntime JsRuntime
+
+<PageTitle>Manage Testimonials</PageTitle>
+
+<div class="container-xxl py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3 class="mb-0">Testimonials</h3>
+        <NavLink href="/admin/testimonials/create" class="btn btn-primary">Add Testimonial</NavLink>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Client</th>
+                            <th>Profession</th>
+                            <th>Rating</th>
+                            <th>Status</th>
+                            <th style="width:200px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!testimonials.Any())
+                        {
+                            <tr>
+                                <td colspan="5" class="text-center py-4">No testimonials found.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var testimonial in testimonials)
+                            {
+                                <tr>
+                                    <td>@testimonial.ClientName</td>
+                                    <td>@testimonial.Profession</td>
+                                    <td>@testimonial.Rating.ToString("0.0")</td>
+                                    <td>
+                                        <span class="badge @(testimonial.IsActive ? "bg-success" : "bg-secondary")">
+                                            @(testimonial.IsActive ? "Active" : "Inactive")
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <NavLink href="@($"/admin/testimonials/edit/{testimonial.Id}")" class="btn btn-sm btn-outline-primary me-2">Edit</NavLink>
+                                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteTestimonial(testimonial.Id)">Delete</button>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<TestimonialDTO> testimonials = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        testimonials = (await TestimonialRepository.GetAllTestimonials()).ToList();
+    }
+
+    private async Task DeleteTestimonial(int id)
+    {
+        var confirm = await JsRuntime.InvokeAsync<bool>("confirm", "Delete this testimonial?");
+        if (!confirm)
+        {
+            return;
+        }
+
+        await TestimonialRepository.DeleteTestimonial(id);
+        await LoadData();
+    }
+}

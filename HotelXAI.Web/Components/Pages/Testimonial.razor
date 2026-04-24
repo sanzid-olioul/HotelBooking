@@ -1,0 +1,74 @@
+﻿@page "/testimonials"
+@using Business.Repository.IRepository
+@using Models
+@inject ITestimonialRepository TestimonialRepository
+
+<PageTitle>Guest Testimonials</PageTitle>
+
+<div class="container-xxl py-5">
+    <div class="container">
+        <div class="text-center mb-5">
+            <h1 class="mb-2">Guest Reviews</h1>
+            <p class="text-muted">Real feedback from our hotel guests</p>
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="text-center py-5">
+                <div class="spinner-border text-primary" role="status"></div>
+            </div>
+        }
+        else if (!testimonials.Any())
+        {
+            <div class="alert alert-info text-center">No testimonials are available yet.</div>
+        }
+        else
+        {
+            <div class="row g-4">
+                @foreach (var testimonial in testimonials)
+                {
+                    <div class="col-md-6 col-lg-4">
+                        <div class="card h-100 shadow-sm">
+                            <div class="card-body d-flex flex-column">
+                                <div class="mb-2">
+                                    @for (int i = 0; i < (int)Math.Round(testimonial.Rating); i++)
+                                    {
+                                        <i class="fa fa-star text-warning"></i>
+                                    }
+                                </div>
+                                <p class="flex-grow-1">@testimonial.TestimonialText</p>
+                                <div class="d-flex align-items-center mt-3">
+                                    @if (!string.IsNullOrWhiteSpace(testimonial.ImageUrl))
+                                    {
+                                        <img src="@testimonial.ImageUrl" alt="@testimonial.ClientName" class="rounded-circle" style="width: 48px; height: 48px; object-fit: cover;" />
+                                    }
+                                    else
+                                    {
+                                        <div class="rounded-circle bg-secondary d-flex align-items-center justify-content-center text-white" style="width: 48px; height: 48px;">
+                                            <i class="fa fa-user"></i>
+                                        </div>
+                                    }
+                                    <div class="ms-3">
+                                        <h6 class="mb-0">@testimonial.ClientName</h6>
+                                        <small class="text-muted">@testimonial.Profession</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private bool isLoading = true;
+    private List<TestimonialDTO> testimonials = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        testimonials = (await TestimonialRepository.GetActiveTestimonials()).ToList();
+        isLoading = false;
+    }
+}

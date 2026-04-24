@@ -1,0 +1,135 @@
+@page "/hotel-service/create"
+@page "/hotel-service/edit/{ServiceId:int}"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+
+@using Models
+@using Business.Repository.IRepository
+@using Microsoft.AspNetCore.Components.Forms
+
+@inject IHotelServiceRepository ServiceRepository
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JsRuntime
+
+<div class="row mt-4">
+    <div class="col-md-8">
+        <div class="card shadow-lg">
+            <div class="card-header bg-info text-white">
+                <h4 class="mb-0">@(ServiceId == 0 ? "Create New Service" : "Edit Service")</h4>
+            </div>
+            <div class="card-body">
+                <EditForm Model="ServiceDTO" OnValidSubmit="HandleSave">
+                    <DataAnnotationsValidator />
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-semibold">Service Name <span class="text-danger">*</span></label>
+                            <InputText class="form-control" @bind-Value="ServiceDTO.Name" placeholder="Enter service name" />
+                            <ValidationMessage For="() => ServiceDTO.Name" class="text-danger" />
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-semibold">Price <span class="text-danger">*</span></label>
+                            <InputNumber class="form-control" @bind-Value="ServiceDTO.Price" placeholder="Enter price" />
+                            <ValidationMessage For="() => ServiceDTO.Price" class="text-danger" />
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-semibold">Service Type</label>
+                            <InputSelect class="form-select" @bind-Value="ServiceDTO.ServiceType">
+                                <option value="Optional">Optional</option>
+                                <option value="Complimentary">Complimentary</option>
+                            </InputSelect>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-semibold">Icon Class (Font Awesome)</label>
+                            <InputText class="form-control" @bind-Value="ServiceDTO.IconName" placeholder="e.g., fa fa-spa" />
+                            @if (!string.IsNullOrWhiteSpace(ServiceDTO.IconName))
+                            {
+                                <small class="text-muted d-block mt-1">
+                                    Preview: <i class="@ServiceDTO.IconName"></i>
+                                </small>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Description</label>
+                        <InputTextArea class="form-control" @bind-Value="ServiceDTO.Description" rows="4" placeholder="Enter service description" />
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="form-check form-switch">
+                            <InputCheckbox class="form-check-input" @bind-Value="ServiceDTO.IsAvailable" />
+                            <label class="form-check-label" for="IsAvailable">
+                                Available for Booking
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                        <button type="button" class="btn btn-secondary px-4" @onclick="CancelForm">
+                            <i class="bi bi-x-circle me-2"></i>Cancel
+                        </button>
+                        <button type="submit" class="btn btn-primary px-4">
+                            <i class="bi bi-check-circle me-2"></i>@(ServiceId == 0 ? "Create" : "Update") Service
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int ServiceId { get; set; }
+
+    private HotelServiceDTO ServiceDTO = new HotelServiceDTO();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (ServiceId > 0)
+        {
+            ServiceDTO = await ServiceRepository.GetServiceById(ServiceId);
+        }
+        else
+        {
+            ServiceDTO = new HotelServiceDTO
+            {
+                ServiceType = "Optional",
+                IsAvailable = true,
+                IconName = "fa fa-concierge-bell"
+            };
+        }
+    }
+
+    private async Task HandleSave()
+    {
+        try
+        {
+            if (ServiceId == 0)
+            {
+                await ServiceRepository.CreateService(ServiceDTO);
+                await JsRuntime.InvokeVoidAsync("alert", "Service created successfully!");
+            }
+            else
+            {
+                await ServiceRepository.UpdateService(ServiceId, ServiceDTO);
+                await JsRuntime.InvokeVoidAsync("alert", "Service updated successfully!");
+            }
+
+            NavigationManager.NavigateTo("/hotel-service");
+        }
+        catch (Exception ex)
+        {
+            await JsRuntime.InvokeVoidAsync("alert", $"Error: {ex.Message}");
+        }
+    }
+
+    private void CancelForm()
+    {
+        NavigationManager.NavigateTo("/hotel-service");
+    }
+}

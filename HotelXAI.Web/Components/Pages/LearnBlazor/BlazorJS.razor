@@ -1,0 +1,71 @@
+﻿@page "/blazorjs"
+@inject IJSRuntime JSRuntime
+
+<h3>BlazorJS</h3>
+
+<div class="row">
+    <button class="btn btn-secondary w-auto" @onclick='() => TestConfirmBox(ConfirmMessage)'>
+        Test Confirm Button
+    </button>
+</div>
+
+<div class="row mt-4">
+    <button class="btn btn-success w-auto" @onclick="TestSucess">
+        Test Success
+    </button>
+
+    <button class="btn btn-danger w-auto" @onclick="TestFailure">
+        Test Failure
+    </button>
+</div>
+
+<div class="row mt-4">
+    <button class="btn btn-success w-auto" @onclick="TestSucessSwal">
+        Test Swal Success
+    </button>
+
+    <button class="btn btn-danger w-auto" @onclick="TestFailureSwal">
+        Test Swal Failure
+    </button>
+</div>
+
+<div class="row">
+    @if (ConfirmResult)
+    {
+        <p>Confirmation has been made!</p>
+    }
+    else
+    {
+        <p>Confirmation Pending!</p>
+    }
+</div>
+
+@code {
+    private string ConfirmMessage = "Are you sure you want to click?";
+    private bool ConfirmResult { get; set; }
+
+    private async Task TestConfirmBox(string message)
+    {
+        ConfirmResult = await JSRuntime.InvokeAsync<bool>("confirm", message);
+    }
+
+    private async Task TestSucess()
+    {
+        await JSRuntime.ToastrSuccess("Success Message");
+    }
+
+    private async Task TestFailure()
+    {
+        await JSRuntime.ToastrError("Error Message");
+    }
+
+    private async Task TestSucessSwal()
+    {
+        await JSRuntime.InvokeVoidAsync("ShowSwal", "success", "Task completed successfully!");
+    }
+
+    private async Task TestFailureSwal()
+    {
+        await JSRuntime.InvokeVoidAsync("ShowSwal", "error", "Task failed");
+    }
+}

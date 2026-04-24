@@ -1,0 +1,455 @@
+﻿@page "/hotel-room/create"
+@page "/hotel-room/edit/{Id:int}"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+
+@using Models
+@using Business.Repository.IRepository
+@using HotelXAI.Web.Service.IService
+@using HotelXAI.Web.Helper
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.JSInterop
+
+@inject IHotelRoomRepository HotelRoomRepository
+@inject IHotelImagesRepository HotelImagesRepository
+@inject IHotelAmenityRepository HotelAmenityRepository
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JsRuntime
+@inject IFileUpload FileUpload
+
+<div class="row mt-2 mb-5">
+    <div class="col-12">
+        <h3 class="card-title text-info mb-3">@Title Hotel Room</h3>
+    </div>
+
+    <div class="col-md-12">
+        <div class="card shadow-sm">
+            <div class="card-body">
+
+                <!-- Main room form -->
+                <EditForm Model="HotelRoomModel" OnValidSubmit="HandleHotelRoomUpsert" FormName="HotelRoomUpsertForm">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary />
+
+                    <div class="form-group mb-3">
+                        <label class="form-label">Name</label>
+                        <InputText @bind-Value="HotelRoomModel.Name" class="form-control" />
+                        <ValidationMessage For="@(() => HotelRoomModel.Name)" />
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label class="form-label">Room Number</label>
+                        <InputText @bind-Value="HotelRoomModel.RoomNumber" class="form-control" />
+                        <ValidationMessage For="@(() => HotelRoomModel.RoomNumber)" />
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label class="form-label">Room Category</label>
+                        <InputText @bind-Value="HotelRoomModel.RoomCategory" class="form-control" />
+                        <ValidationMessage For="@(() => HotelRoomModel.RoomCategory)" />
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-3">
+                            <label class="form-label">Max Guests</label>
+                            <InputNumber @bind-Value="HotelRoomModel.MaxGuestCount" class="form-control" />
+                            <ValidationMessage For="@(() => HotelRoomModel.MaxGuestCount)" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Max Adults</label>
+                            <InputNumber @bind-Value="HotelRoomModel.MaxAdultCount" class="form-control" />
+                            <ValidationMessage For="@(() => HotelRoomModel.MaxAdultCount)" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Max Children</label>
+                            <InputNumber @bind-Value="HotelRoomModel.MaxChildCount" class="form-control" />
+                            <ValidationMessage For="@(() => HotelRoomModel.MaxChildCount)" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Beds</label>
+                            <InputNumber @bind-Value="HotelRoomModel.BedCount" class="form-control" />
+                            <ValidationMessage For="@(() => HotelRoomModel.BedCount)" />
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label">Min Nightly Rate</label>
+                            <InputNumber @bind-Value="HotelRoomModel.MinNightlyRate" class="form-control" />
+                            <ValidationMessage For="@(() => HotelRoomModel.MinNightlyRate)" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Max Nightly Rate</label>
+                            <InputNumber @bind-Value="HotelRoomModel.MaxNightlyRate" class="form-control" />
+                            <ValidationMessage For="@(() => HotelRoomModel.MaxNightlyRate)" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Floor Number</label>
+                            <InputNumber @bind-Value="HotelRoomModel.FloorNumber" class="form-control" />
+                            <ValidationMessage For="@(() => HotelRoomModel.FloorNumber)" />
+                        </div>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label class="form-label">Amenities</label>
+                        @if (AvailableAmenities.Any())
+                        {
+                            <div class="row g-2">
+                                @foreach (var amenity in AvailableAmenities)
+                                {
+                                    <div class="col-md-4 col-sm-6">
+                                        <div class="form-check border rounded p-2 h-100">
+                                            <input class="form-check-input"
+                                                   type="checkbox"
+                                                   checked="@IsAmenitySelected(amenity.Id)"
+                                                   @onchange="@(e => ToggleAmenity(amenity.Id, e.Value is bool b && b))" />
+                                            <label class="form-check-label ms-2">
+                                                <i class="@amenity.IconName me-1"></i>
+                                                @amenity.Name
+                                            </label>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="alert alert-warning mb-0">
+                                No amenities available. Add amenities from admin first.
+                            </div>
+                        }
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label class="form-label">Room Size</label>
+                        <InputText @bind-Value="HotelRoomModel.RoomSize" class="form-control" />
+                        <ValidationMessage For="@(() => HotelRoomModel.RoomSize)" />
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label class="form-label">Description</label>
+                        <InputTextArea @bind-Value="HotelRoomModel.Description" class="form-control" rows="4" />
+                        <ValidationMessage For="@(() => HotelRoomModel.Description)" />
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <InputCheckbox @bind-Value="HotelRoomModel.IsAvailable" class="form-check-input" />
+                        <label class="form-check-label ms-2">Is Available</label>
+                    </div>
+
+                    <!-- Upload multiple room images -->
+                    <div class="form-group mb-3">
+                        <label class="form-label">Upload Room Images</label>
+                        <InputFile OnChange="HandleImageUpload" multiple class="form-control" />
+                    </div>
+
+                    <!-- Show existing and newly uploaded images -->
+                    @if (HotelRoomModel.ImageUrls != null && HotelRoomModel.ImageUrls.Any())
+                    {
+                        <div class="row mt-3">
+                            @for (int i = 0; i < HotelRoomModel.ImageUrls.Count; i++)
+                            {
+                                var roomImage = HotelRoomModel.ImageUrls[i];
+                                var serial = i + 1;
+
+                                <div class="col-md-3 col-sm-6 mb-4">
+                                    <div class="card h-100 shadow-sm">
+                                        <img src="@roomImage" alt="Room Image @serial" class="card-img-top room-preview-image" />
+                                        <div class="card-body p-2 text-center">
+                                            <div class="mb-2 fw-bold">Image @serial</div>
+                                            <button type="button"
+                                                    class="btn btn-outline-danger btn-sm w-100"
+                                                    @onclick="() => DeleteImage(roomImage)">
+                                                Delete
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    <div class="form-group mt-4">
+                        <button type="submit" class="btn btn-primary me-2">@Title Room</button>
+                        <NavLink href="/hotel-room" class="btn btn-secondary">Back to List</NavLink>
+                    </div>
+                </EditForm>
+
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    // Holds the room details shown in the form
+    private HotelRoomDTO HotelRoomModel { get; set; } = new();
+
+    // Changes page heading/button text between Create and Update
+    private string Title { get; set; } = "Create";
+
+    // Images that already existed in the database before editing
+    private List<string> ExistingImageUrls { get; set; } = new();
+
+    // Images uploaded during the current page session only
+    private List<string> NewImageUrls { get; set; } = new();
+
+    private List<HotelAmenityDTO> AvailableAmenities { get; set; } = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadRoomData();
+    }
+
+    // Loads room data for edit, or prepares a blank form for create
+    private async Task LoadRoomData()
+    {
+        try
+        {
+            AvailableAmenities = (await HotelAmenityRepository.GetAllHotelAmenities())
+                .Where(x => x.IsAvailable)
+                .OrderBy(x => x.Name)
+                .ToList();
+
+            if (Id.HasValue && Id.Value > 0)
+            {
+                Title = "Update";
+
+                // Load room details
+                HotelRoomModel = await HotelRoomRepository.GetHotelRoom(Id.Value) ?? new HotelRoomDTO();
+
+                // Load images linked to this room
+                var roomImages = await HotelImagesRepository.GetHotelRoomImages(Id.Value);
+
+                HotelRoomModel.ImageUrls = roomImages?
+                    .Where(x => !string.IsNullOrWhiteSpace(x.RoomImageUrl))
+                    .Select(x => x.RoomImageUrl!)
+                    .Distinct()
+                    .ToList() ?? new List<string>();
+            }
+            else
+            {
+                Title = "Create";
+                HotelRoomModel = new HotelRoomDTO
+                {
+                    ImageUrls = new List<string>()
+                };
+            }
+
+            HotelRoomModel.ImageUrls ??= new List<string>();
+            HotelRoomModel.AmenityIds ??= new List<int>();
+            HotelRoomModel.AmenitiesList ??= new List<HotelAmenityDTO>();
+
+            // Keep a copy of images already saved in the database
+            ExistingImageUrls = HotelRoomModel.ImageUrls.ToList();
+
+            // Start with no new uploads
+            NewImageUrls.Clear();
+        }
+        catch (Exception ex)
+        {
+            await JsRuntime.ToastrError(ex.Message);
+        }
+    }
+
+    // Uploads selected images and stores their paths in the form model
+    private async Task HandleImageUpload(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            HotelRoomModel.ImageUrls ??= new List<string>();
+
+            var files = e.GetMultipleFiles();
+            var allowedExtensions = new[] { ".jpg", ".jpeg", ".png" };
+
+            foreach (var file in files)
+            {
+                var extension = Path.GetExtension(file.Name)?.ToLowerInvariant();
+
+                // Allow only image files
+                if (string.IsNullOrWhiteSpace(extension) || !allowedExtensions.Contains(extension))
+                {
+                    await JsRuntime.ToastrError("Please select only .jpg, .jpeg, or .png files.");
+                    continue;
+                }
+
+                var uploadedImagePath = await FileUpload.UploadFile(file);
+
+                if (string.IsNullOrWhiteSpace(uploadedImagePath))
+                {
+                    continue;
+                }
+
+                // Add to page display list
+                if (!HotelRoomModel.ImageUrls.Contains(uploadedImagePath))
+                {
+                    HotelRoomModel.ImageUrls.Add(uploadedImagePath);
+                }
+
+                // Add only truly new images to save list
+                if (!ExistingImageUrls.Contains(uploadedImagePath) &&
+                    !NewImageUrls.Contains(uploadedImagePath))
+                {
+                    NewImageUrls.Add(uploadedImagePath);
+                }
+            }
+
+            // Clean up duplicates or empty values
+            HotelRoomModel.ImageUrls = HotelRoomModel.ImageUrls
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(x => x!)
+                .Distinct()
+                .ToList();
+
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            await JsRuntime.ToastrError(ex.Message);
+        }
+    }
+
+    // Deletes image from UI, database record, and physical folder
+    private async Task DeleteImage(string imageUrl)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(imageUrl))
+            {
+                return;
+            }
+
+            // Remove image from current page lists
+            HotelRoomModel.ImageUrls?.Remove(imageUrl);
+            ExistingImageUrls.Remove(imageUrl);
+            NewImageUrls.Remove(imageUrl);
+
+            // If room already exists in database, remove image row too
+            if (HotelRoomModel.Id > 0)
+            {
+                await HotelImagesRepository.DeleteHotelRoomImageByUrl(HotelRoomModel.Id, imageUrl);
+            }
+
+            // Remove physical image file
+            var fileName = Path.GetFileName(imageUrl);
+            FileUpload.DeleteFile(fileName);
+
+            await JsRuntime.ToastrSuccess("Image deleted successfully.");
+        }
+        catch (Exception ex)
+        {
+            await JsRuntime.ToastrError(ex.Message);
+        }
+    }
+
+    // Creates or updates the room, then saves new images
+    private async Task HandleHotelRoomUpsert()
+    {
+        try
+        {
+            // Prevent duplicate room numbers
+            var isRoomNumberUnique = await HotelRoomRepository.IsRoomNumberUnique(
+                HotelRoomModel.RoomNumber,
+                HotelRoomModel.Id);
+
+            if (!isRoomNumberUnique)
+            {
+                await JsRuntime.ToastrError("Room number already exists.");
+                return;
+            }
+
+            HotelRoomModel.AmenitiesList = AvailableAmenities
+                .Where(x => HotelRoomModel.AmenityIds.Contains(x.Id))
+                .ToList();
+
+            HotelRoomDTO savedRoom;
+
+            if (HotelRoomModel.Id > 0)
+            {
+                // Update existing room
+                savedRoom = await HotelRoomRepository.UpdateHotelRoom(HotelRoomModel.Id, HotelRoomModel);
+                await SaveNewHotelRoomImages(savedRoom.Id);
+
+                await JsRuntime.ToastrSuccess("Hotel room updated successfully.");
+            }
+            else
+            {
+                // Create new room
+                savedRoom = await HotelRoomRepository.CreateHotelRoom(HotelRoomModel);
+                await SaveNewHotelRoomImages(savedRoom.Id);
+
+                await JsRuntime.ToastrSuccess("Hotel room created successfully.");
+            }
+
+            NavigationManager.NavigateTo("/hotel-room");
+        }
+        catch (Exception ex)
+        {
+            await JsRuntime.ToastrError(ex.Message);
+        }
+    }
+
+    // Saves only newly uploaded images into the room images table
+    private async Task SaveNewHotelRoomImages(int roomId)
+    {
+        try
+        {
+            if (NewImageUrls == null || !NewImageUrls.Any())
+            {
+                return;
+            }
+
+            foreach (var imageUrl in NewImageUrls.Distinct())
+            {
+                if (string.IsNullOrWhiteSpace(imageUrl))
+                {
+                    continue;
+                }
+
+                var roomImage = new HotelRoomImageDTO
+                {
+                    RoomId = roomId,
+                    RoomImageUrl = imageUrl
+                };
+
+                await HotelImagesRepository.CreateHotelRoomImage(roomImage);
+            }
+
+            // Refresh tracking after save
+            ExistingImageUrls = HotelRoomModel.ImageUrls
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(x => x!)
+                .Distinct()
+                .ToList();
+
+            NewImageUrls.Clear();
+        }
+        catch (Exception ex)
+        {
+            await JsRuntime.ToastrError($"Image save failed: {ex.Message}");
+        }
+    }
+
+    private bool IsAmenitySelected(int amenityId)
+    {
+        return HotelRoomModel.AmenityIds.Contains(amenityId);
+    }
+
+    private void ToggleAmenity(int amenityId, bool isSelected)
+    {
+        if (isSelected)
+        {
+            if (!HotelRoomModel.AmenityIds.Contains(amenityId))
+            {
+                HotelRoomModel.AmenityIds.Add(amenityId);
+            }
+        }
+        else
+        {
+            HotelRoomModel.AmenityIds.Remove(amenityId);
+        }
+    }
+}

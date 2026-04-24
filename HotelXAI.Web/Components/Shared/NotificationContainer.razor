@@ -1,0 +1,71 @@
+@implements IAsyncDisposable
+@inject NotificationService NotificationService
+
+<div class="notification-container" style="position: fixed; top: 20px; right: 20px; z-index: 9999; max-width: 400px;">
+    @foreach (var notification in Notifications)
+    {
+        <div class="alert alert-@GetAlertClass(notification.Type) alert-dismissible fade show mt-2" role="alert" key="@notification.Id">
+            <strong>@GetNotificationTitle(notification.Type)</strong>
+            @notification.Message
+            <button type="button" class="btn-close" @onclick="() => RemoveNotification(notification.Id)" aria-label="Close"></button>
+        </div>
+    }
+</div>
+
+@code {
+    private List<NotificationService.Notification> Notifications = new();
+
+    protected override void OnInitialized()
+    {
+        NotificationService.OnNotificationAdded += OnNotificationAdded;
+        NotificationService.OnNotificationRemoved += OnNotificationRemoved;
+        Notifications = NotificationService.GetNotifications().ToList();
+    }
+
+    private void OnNotificationAdded()
+    {
+        Notifications = NotificationService.GetNotifications().ToList();
+        StateHasChanged();
+    }
+
+    private void OnNotificationRemoved()
+    {
+        Notifications = NotificationService.GetNotifications().ToList();
+        StateHasChanged();
+    }
+
+    private void RemoveNotification(string id)
+    {
+        NotificationService.RemoveNotification(id);
+    }
+
+    private string GetAlertClass(NotificationService.NotificationType type)
+    {
+        return type switch
+        {
+            NotificationService.NotificationType.Success => "success",
+            NotificationService.NotificationType.Error => "danger",
+            NotificationService.NotificationType.Warning => "warning",
+            NotificationService.NotificationType.Info => "info",
+            _ => "secondary"
+        };
+    }
+
+    private string GetNotificationTitle(NotificationService.NotificationType type)
+    {
+        return type switch
+        {
+            NotificationService.NotificationType.Success => "✓ Success",
+            NotificationService.NotificationType.Error => "✗ Error",
+            NotificationService.NotificationType.Warning => "⚠ Warning",
+            NotificationService.NotificationType.Info => "ⓘ Info",
+            _ => "Notification"
+        };
+    }
+
+    async ValueTask IAsyncDisposable.DisposeAsync()
+    {
+        NotificationService.OnNotificationAdded -= OnNotificationAdded;
+        NotificationService.OnNotificationRemoved -= OnNotificationRemoved;
+    }
+}

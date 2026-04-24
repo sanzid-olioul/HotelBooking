@@ -1,0 +1,630 @@
+﻿@page "/blackbox-xai-search"
+@using HotelXAI.Web.Services
+@using DataAccess.Data
+@using HotelXAI.Web.Service
+@using HotelXAI.Web.Service.IService
+@using Models
+@inject XAIRecommendationService RecommendationService
+@inject NotificationService NotificationService
+@inject BlazorStateService StateService
+@inject IHotelApplicationService HotelService
+
+<PageTitle>AI-Powered Search - HotelXAI</PageTitle>
+
+<div class="container-xxl py-5">
+    <div class="container">
+        <!-- Header -->
+        <div class="text-center mb-5">
+            <h1 class="mb-3">
+                <i class="fas fa-brain text-primary me-2"></i> AI-Powered Room Search
+            </h1>
+            <p class="text-muted">Explainable AI finds your perfect room match</p>
+        </div>
+
+        <!-- Search Preferences Section -->
+        <div class="card shadow-lg mb-5">
+            <div class="card-body p-5">
+                <h5 class="card-title mb-4">
+                    <i class="fas fa-sliders-h me-2"></i> Your Preferences
+                </h5>
+                <div class="row g-3">
+                    <div class="col-lg-2 col-md-4">
+                        <label class="form-label fw-bold">Check-In</label>
+                        <input type="date" @bind="filterCheckIn"
+                               class="form-control form-control-lg"
+                               min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                    </div>
+                    <div class="col-lg-2 col-md-4">
+                        <label class="form-label fw-bold">Check-Out</label>
+                        <input type="date" @bind="filterCheckOut"
+                               class="form-control form-control-lg"
+                               min="@filterCheckIn.AddDays(1).ToString("yyyy-MM-dd")" />
+                    </div>
+                    <div class="col-lg-2 col-md-4">
+                        <label class="form-label">Price Start (£)</label>
+                        <input type="number" @bind="filterPriceStart" @bind:event="oninput"
+                               class="form-control form-control-lg" placeholder="Min" min="0" max="@PriceStartMax" />
+                    </div>
+                    <div class="col-lg-2 col-md-4">
+                        <label class="form-label">Price End (£)</label>
+                        <input type="number" @bind="filterPriceEnd" @bind:event="oninput"
+                               class="form-control form-control-lg" placeholder="Max" min="@PriceEndMin" />
+                    </div>
+                    <div class="col-lg-1 col-md-4">
+                        <label class="form-label">Adults</label>
+                        <input type="number" @bind="filterAdults" @bind:event="oninput"
+                               class="form-control form-control-lg" placeholder="1" min="1" />
+                    </div>
+                    <div class="col-lg-1 col-md-4">
+                        <label class="form-label">Children</label>
+                        <input type="number" @bind="filterChildren" @bind:event="oninput"
+                               class="form-control form-control-lg" placeholder="0" min="0" />
+                    </div>
+                    <div class="col-lg-2 col-md-4">
+                        <label class="form-label">Minimum Rating</label>
+                        <input type="number" step="0.1" @bind="filterMinRating" @bind:event="oninput"
+                               class="form-control form-control-lg" placeholder="Any" min="0" max="5" />
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Room Type</label>
+                        <select @bind="filterRoomType" class="form-select form-select-lg">
+                            <option value="">All Types</option>
+                            @foreach (var type in RoomTypes)
+                            {
+                                <option value="@type">@type</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-6 d-flex align-items-end">
+                        @if (IsPriceRangeInvalid)
+                        {
+                            <small class="text-danger">
+                                Price start cannot be greater than price end.
+                            </small>
+                        }
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-12">
+                        <label class="form-label">Amenities</label>
+                        @if (allAmenities.Any())
+                        {
+                            <div class="d-flex flex-wrap gap-2">
+                                @foreach (var amenity in allAmenities)
+                                {
+                                    <button type="button"
+                                            class="btn btn-sm @(selectedAmenityIds.Contains(amenity.Id) ? "btn-primary" : "btn-outline-primary")"
+                                            @onclick="() => ToggleAmenityFilter(amenity.Id)">
+                                        <i class="@amenity.IconName me-1"></i>@amenity.Name
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="row mt-4">
+                    <div class="col-12">
+                        <button @onclick="SearchRooms" disabled="@(isLoading || IsPriceRangeInvalid)" class="btn btn-primary btn-lg w-100">
+                            @if (isLoading)
+                            {
+                                <span class="spinner-border spinner-border-sm me-2"></span>
+                                <span>Analyzing rooms with AI...</span>
+                            }
+                            else
+                            {
+                                <span><i class="fas fa-search me-2"></i> Get Recommendations</span>
+                            }
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results -->
+        @if (recommendations != null)
+        {
+            @if (recommendations.Count == 0)
+            {
+                <div class="alert alert-warning alert-lg" role="alert">
+                    <i class="fas fa-info-circle me-2"></i>
+                    No rooms match your criteria. Try adjusting your preferences!
+                </div>
+            }
+            else
+            {
+                <div class="row g-4">
+                    @foreach (var rec in recommendations)
+                    {
+                        var matchMetrics = BuildMatchMetrics(rec.Room);
+                        var overallConfidence = GetOverallConfidence(rec, matchMetrics);
+
+                        <div class="col-lg-6 wow fadeInUp" data-wow-delay="0.1s">
+                            <div class="card h-100 shadow-sm border-0 recommendation-card">
+                                <div class="recommendation-image-wrap position-relative">
+                                    <img src="@GetRoomImageUrl(rec.Room)" class="recommendation-image" alt="@rec.Room.Name" />
+                                    <div class="position-absolute top-0 end-0 m-3">
+                                        <div class="badge bg-success fs-6 px-3 py-2 rounded-pill shadow-sm">
+                                            <i class="fas fa-check-circle me-1"></i>
+                                            @overallConfidence% Match
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="card-body d-flex flex-column p-4">
+                                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                        <h5 class="card-title mb-0">@rec.Room.Name</h5>
+                                        <span class="badge bg-light text-dark border">@rec.Room.RoomType</span>
+                                    </div>
+                                    <p class="card-text text-muted small mb-3">@rec.Room.Description</p>
+
+                                    <div class="row g-3 mb-3 pb-3 border-bottom">
+                                        <div class="col-6">
+                                            <small class="text-muted d-block">Price/Night</small>
+                                            <strong>£@rec.Room.MinNightlyRate - £@rec.Room.MaxNightlyRate</strong>
+                                        </div>
+                                        <div class="col-6">
+                                            <small class="text-muted d-block">Rating</small>
+                                            <strong><i class="fas fa-star text-warning"></i> @rec.Room.CustomerRating/5</strong>
+                                        </div>
+                                        <div class="col-6">
+                                            <small class="text-muted d-block">Capacity</small>
+                                            <strong>@rec.Room.MaxAdultCount adults + @rec.Room.MaxChildCount children</strong>
+                                        </div>
+                                        <div class="col-6">
+                                            <small class="text-muted d-block">Room Size</small>
+                                            <strong>@rec.Room.RoomSize</strong>
+                                        </div>
+                                    </div>
+                                    @if (!IsBlackBoxMode)
+                                    {
+                                        @if (rec.Explanation != null)
+                                        {
+                                            <div class="alert alert-light mb-3 border-start border-4 border-info">
+                                                <h6 class="mb-2"><i class="fas fa-lightbulb text-warning me-2"></i>AI Reasoning</h6>
+                                                <p class="mb-0 small">@rec.Explanation.HumanReadableText</p>
+                                            </div>
+                                        }
+
+                                        <div class="match-panel p-3 rounded-3 mb-3">
+                                            <h6 class="mb-3">Why this room?</h6>
+                                            @foreach (var metric in matchMetrics)
+                                            {
+                                                <div class="mb-2">
+                                                    <div class="d-flex align-items-start gap-2">
+                                                        <span class="mt-0.5">
+                                                            <i class="fas @(metric.IsMatched ? "fa-check-circle text-success" : "fa-times-circle text-secondary") me-2"></i>
+                                                        </span>
+                                                        <span class="small">@((MarkupString)metric.Description)</span>
+                                                    </div>
+                                                </div>
+                                            }
+
+                                            @if (matchMetrics.Any(m => m.HasAmenityDetails))
+                                            {
+                                                var amenityMetric = matchMetrics.FirstOrDefault(m => m.HasAmenityDetails);
+                                                if (amenityMetric != null && amenityMetric.MatchedAmenities.Any())
+                                                {
+                                                    <div class="mt-2 pt-2 border-top">
+                                                        <small class="text-muted d-block mb-2">Amenity Breakdown:</small>
+                                                        <div class="d-flex flex-wrap gap-1">
+                                                            @foreach (var amenity in amenityMetric.MatchedAmenities)
+                                                            {
+                                                                <span class="badge bg-success text-white">
+                                                                    <i class="fas fa-check me-1"></i>@amenity
+                                                                </span>
+                                                            }
+                                                            @foreach (var amenity in amenityMetric.UnmatchedAmenities)
+                                                            {
+                                                                <span class="badge bg-light text-muted border">
+                                                                    <i class="fas fa-times me-1"></i>@amenity
+                                                                </span>
+                                                            }
+                                                        </div>
+                                                    </div>
+                                                }
+                                            }
+
+                                        </div>
+                                    }
+
+                                    <div class="d-grid gap-2 mt-auto">
+                                        <NavLink href="@($"/book/?roomId={rec.Room.Id}&checkIn={filterCheckIn:yyyy-MM-dd}&checkOut={filterCheckOut:yyyy-MM-dd}")" class="btn btn-success">
+                                            <i class="fas fa-calendar-check me-2"></i>Book Now
+                                        </NavLink>
+                                        <NavLink href="@($"/room-detail/{rec.Room.Id}")" class="btn btn-outline-primary">
+                                            <i class="fas fa-eye me-2"></i>View Details
+                                        </NavLink>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        break;
+                    }
+                </div>
+            }
+        }
+        else if (!isLoading)
+        {
+            <div class="text-center text-muted py-5">
+                <p>Enter your preferences and click "Get Recommendations" to find your perfect room</p>
+            </div>
+        }
+    </div>
+</div>
+
+<style>
+    .recommendation-card {
+        overflow: hidden;
+    }
+
+    .recommendation-image-wrap {
+        height: 240px;
+        background: linear-gradient(135deg, #f4f7fb, #dee7f5);
+    }
+
+    .recommendation-image {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+
+    .match-panel {
+        background: #f8fafc;
+        border: 1px solid #e9ecef;
+    }
+</style>
+
+@code {
+    private DateTime filterCheckIn = DateTime.Today.AddDays(1);
+    private DateTime filterCheckOut = DateTime.Today.AddDays(2);
+    private decimal? filterPriceStart;
+    private decimal? filterPriceEnd;
+    private int filterAdults = 1;
+    private int filterChildren = 0;
+    private double? filterMinRating;
+    private string? filterRoomType = "";
+    private bool IsBlackBoxMode = true;
+
+    private List<string> RoomTypes = new();
+    private List<HotelAmenityDTO> allAmenities = new();
+    private HashSet<int> selectedAmenityIds = new();
+    private bool IsPriceRangeInvalid => filterPriceStart.HasValue && filterPriceEnd.HasValue && filterPriceStart > filterPriceEnd;
+    private decimal PriceEndMin => filterPriceStart ?? 0;
+    private decimal? PriceStartMax => filterPriceEnd;
+
+    private List<(DataAccess.Data.HotelRoom Room, double Score, ExplanationData Explanation)>? recommendations;
+    private bool isLoading = false;
+
+    private sealed class MatchMetric
+    {
+        public string Label { get; set; } = string.Empty;
+        public int Score { get; set; }
+        public bool IsMatched { get; set; }
+        public string ImpactText { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public List<string> MatchedAmenities { get; set; } = new();
+        public List<string> UnmatchedAmenities { get; set; } = new();
+        public bool HasAmenityDetails { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            RoomTypes = await HotelService.GetRoomTypesAsync();
+            allAmenities = await HotelService.GetAllAmenitiesAsync();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Warning($"Could not load filter metadata: {ex.Message}");
+        }
+    }
+
+    private void ToggleAmenityFilter(int amenityId)
+    {
+        if (selectedAmenityIds.Contains(amenityId))
+        {
+            selectedAmenityIds.Remove(amenityId);
+        }
+        else
+        {
+            selectedAmenityIds.Add(amenityId);
+        }
+    }
+
+    private async Task SearchRooms()
+    {
+        if (isLoading) return;
+
+        if (filterCheckOut <= filterCheckIn)
+        {
+            NotificationService.Warning("Check-out date must be after check-in date.");
+            return;
+        }
+
+        if (IsPriceRangeInvalid)
+        {
+            NotificationService.Warning("Price start cannot be greater than price end.");
+            return;
+        }
+
+        isLoading = true;
+        try
+        {
+            var totalGuests = filterAdults + filterChildren;
+            var selectedAmenityNames = allAmenities
+                .Where(a => selectedAmenityIds.Contains(a.Id))
+                .Select(a => a.Name)
+                .ToList();
+
+            recommendations = await RecommendationService.GetRecommendationsAsync(
+                $"Check-in date is {filterCheckIn:yyyy-MM-dd}, " +
+                $"check-out date is {filterCheckOut:yyyy-MM-dd}, " +
+                $"price should be within {filterPriceStart?.ToString() ?? "any"} and {filterPriceEnd?.ToString() ?? "any"} per night, " +
+                $"adults are {filterAdults}, children are {filterChildren}, total guests are {totalGuests}, " +
+                $"minimum rating should be {filterMinRating?.ToString() ?? "any"}, " +
+                $"preferred room type is {(!string.IsNullOrWhiteSpace(filterRoomType) ? filterRoomType : "any")}, " +
+                $"preferred amenities are {(selectedAmenityNames.Any() ? string.Join(", ", selectedAmenityNames) : "any")}"
+            );
+
+            if (recommendations.Any())
+            {
+                NotificationService.Success($"Found {recommendations.Count} matching room(s)!");
+            }
+            else
+            {
+                NotificationService.Warning("No rooms match your criteria. Try adjusting your preferences.");
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Error searching rooms: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private static int ClampToPercentage(double value)
+    {
+        if (value < 0) return 0;
+        if (value > 100) return 100;
+        return (int)Math.Round(value);
+    }
+
+    private List<MatchMetric> BuildMatchMetrics(HotelRoom room)
+    {
+        var metrics = new List<MatchMetric>();
+
+        // Budget Match
+        var priceScore = CalculatePriceScore(room);
+        var priceMatched = priceScore >= 60;
+        var priceDesc = priceMatched
+            ? $"Matches your budget (£{filterPriceStart?.ToString() ?? "Any"} – £{filterPriceEnd?.ToString() ?? "Any"})"
+            : $"Outside your budget range (room is £{room.MinNightlyRate}–£{room.MaxNightlyRate}/night)";
+        metrics.Add(new MatchMetric
+        {
+            Label = "Budget Match",
+            Score = priceScore,
+            IsMatched = priceMatched,
+            ImpactText = GetImpactText(priceScore),
+            Description = priceDesc
+        });
+
+        // Room Type Match
+        var roomTypeMatched = string.IsNullOrWhiteSpace(filterRoomType) ||
+            string.Equals(room.RoomType, filterRoomType, StringComparison.OrdinalIgnoreCase);
+        var roomTypeScore = string.IsNullOrWhiteSpace(filterRoomType)
+            ? 100
+            : (roomTypeMatched ? 95 : 10);
+        var roomTypeDesc = string.IsNullOrWhiteSpace(filterRoomType)
+            ? $"Any room type acceptable"
+            : (roomTypeMatched
+                ? $"Matches your preferred room type ({room.RoomType})"
+                : $"Does not match your preferred room type (this is {room.RoomType})");
+        metrics.Add(new MatchMetric
+        {
+            Label = "Room Type Match",
+            Score = roomTypeScore,
+            IsMatched = roomTypeMatched,
+            ImpactText = GetImpactText(roomTypeScore),
+            Description = roomTypeDesc
+        });
+
+        // Amenities Match
+        var amenitiesScore = CalculateAmenitiesScore(room);
+        var matchedAmenityNames = new List<string>();
+        var unmatchedAmenityNames = new List<string>();
+
+        if (selectedAmenityIds.Any())
+        {
+            var roomAmenityIds = room.RoomAmenities.Select(x => x.HotelAmenityId).ToHashSet();
+            var selectedAmenitiesList = allAmenities.Where(a => selectedAmenityIds.Contains(a.Id)).ToList();
+
+            foreach (var amenity in selectedAmenitiesList)
+            {
+                if (roomAmenityIds.Contains(amenity.Id))
+                {
+                    matchedAmenityNames.Add(amenity.Name);
+                }
+                else
+                {
+                    unmatchedAmenityNames.Add(amenity.Name);
+                }
+            }
+        }
+
+        var amenitiesMatched = amenitiesScore >= 80;
+        var amenitiesDesc = selectedAmenityIds.Any()
+            ? (matchedAmenityNames.Any()
+                ? $"Includes your requested amenities ({string.Join(", ", matchedAmenityNames)})"
+                : "Missing all requested amenities")
+            : "All amenities available";
+
+        metrics.Add(new MatchMetric
+        {
+            Label = "Amenities Match",
+            Score = amenitiesScore,
+            IsMatched = amenitiesMatched,
+            ImpactText = GetImpactText(amenitiesScore),
+            Description = amenitiesDesc,
+            MatchedAmenities = matchedAmenityNames,
+            UnmatchedAmenities = unmatchedAmenityNames,
+            HasAmenityDetails = selectedAmenityIds.Any()
+        });
+
+        // Guest Capacity Match
+        var guestScore = CalculateGuestCapacityScore(room);
+        var guestMatched = guestScore == 100;
+        var guestDesc = guestMatched
+            ? $"Suitable for {filterAdults} adult{(filterAdults != 1 ? "s" : "")} + {filterChildren} child{(filterChildren != 1 ? "ren" : "")}"
+            : $"Room capacity {room.MaxAdultCount} adults / {room.MaxChildCount} children may be insufficient";
+        metrics.Add(new MatchMetric
+        {
+            Label = "Guest Capacity Match",
+            Score = guestScore,
+            IsMatched = guestMatched,
+            ImpactText = GetImpactText(guestScore),
+            Description = guestDesc
+        });
+
+        // Date Range Influence
+        metrics.Add(new MatchMetric
+        {
+            Label = "Date Range Influence",
+            Score = 100,
+            IsMatched = filterCheckOut > filterCheckIn,
+            ImpactText = "HIGH",
+            Description = $"Available {filterCheckIn:MMM dd} to {filterCheckOut:MMM dd}"
+        });
+
+        // Rating Match
+        var ratingScore = CalculateRatingScore(room);
+        var ratingMatched = ratingScore >= 70;
+        var ratingDesc = filterMinRating.HasValue && filterMinRating > 0
+            ? (ratingMatched
+                ? $"High customer rating ({room.CustomerRating}/5)"
+                : $"Rating {room.CustomerRating}/5 below your minimum {filterMinRating}")
+            : $"Good customer rating ({room.CustomerRating}/5)";
+        metrics.Add(new MatchMetric
+        {
+            Label = "Rating Influence",
+            Score = ratingScore,
+            IsMatched = ratingMatched,
+            ImpactText = GetImpactText(ratingScore),
+            Description = ratingDesc
+        });
+
+        return metrics;
+    }
+
+    private int CalculatePriceScore(HotelRoom room)
+    {
+        if (!filterPriceStart.HasValue && !filterPriceEnd.HasValue)
+            return 100;
+
+        var userMin = filterPriceStart ?? 0;
+        var userMax = filterPriceEnd ?? decimal.MaxValue;
+
+        var roomMin = room.MinNightlyRate;
+        var roomMax = room.MaxNightlyRate;
+
+        if (roomMax < userMin || roomMin > userMax)
+            return 0;
+
+        if (roomMin <= userMax && roomMax >= userMin)
+            return 100;
+
+        var roomCenter = (roomMin + roomMax) / 2;
+        var userCenter = (userMin + userMax) / 2;
+        var diff = Math.Abs(roomCenter - userCenter);
+
+        return ClampToPercentage(100 - (double)diff);
+    }
+
+    private int CalculateAmenitiesScore(HotelRoom room)
+    {
+        if (!selectedAmenityIds.Any())
+        {
+            return 100;
+        }
+
+        var roomAmenityIds = room.RoomAmenities
+            .Select(x => x.HotelAmenityId)
+            .ToHashSet();
+
+        var matched = selectedAmenityIds.Count(id => roomAmenityIds.Contains(id));
+        return ClampToPercentage((double)matched / selectedAmenityIds.Count * 100.0);
+    }
+
+    private int CalculateGuestCapacityScore(HotelRoom room)
+    {
+        var totalRequested = filterAdults + filterChildren;
+        var adultOk = room.MaxAdultCount >= filterAdults;
+        var childOk = room.MaxChildCount >= filterChildren;
+        var totalOk = room.MaxGuestCount >= totalRequested;
+
+        var score = (adultOk ? 1 : 0) + (childOk ? 1 : 0) + (totalOk ? 1 : 0);
+        return ClampToPercentage(score / 3.0 * 100.0);
+    }
+
+    private int CalculateRatingScore(HotelRoom room)
+    {
+        if (!filterMinRating.HasValue || filterMinRating <= 0)
+        {
+            return 100;
+        }
+
+        if (room.CustomerRating >= filterMinRating.Value)
+        {
+            return 100;
+        }
+
+        return ClampToPercentage((room.CustomerRating / filterMinRating.Value) * 100.0);
+    }
+
+    private int GetOverallConfidence((HotelRoom Room, double Score, ExplanationData Explanation) recommendation, List<MatchMetric> metrics)
+    {
+        var deterministicScore = metrics.Any() ? metrics.Average(x => x.Score) : 0;
+        var aiScore = recommendation.Explanation?.ConfidenceScore ?? (recommendation.Score * 100);
+        var blended = (deterministicScore * 0.55) + (aiScore * 0.45);
+        return ClampToPercentage(blended);
+    }
+
+    private static string GetImpactText(int score)
+    {
+        if (score >= 85) return "HIGH";
+        if (score >= 60) return "MEDIUM";
+        return "LOW";
+    }
+
+    private static string GetProgressClass(int score)
+    {
+        if (score >= 85) return "bg-success";
+        if (score >= 60) return "bg-warning";
+        return "bg-danger";
+    }
+
+    private static string GetRoomImageUrl(HotelRoom room)
+    {
+        var firstImage = room.HotelRoomImages?
+            .Select(x => x.RoomImageUrl)
+            .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+
+        if (!string.IsNullOrWhiteSpace(firstImage))
+        {
+            return firstImage;
+        }
+
+        if (!string.IsNullOrWhiteSpace(room.ImageUrl))
+        {
+            return room.ImageUrl;
+        }
+
+        return "https://via.placeholder.com/800x500?text=Hotel+Room";
+    }
+}

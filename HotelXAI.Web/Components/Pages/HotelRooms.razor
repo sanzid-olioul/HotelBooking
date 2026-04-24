@@ -1,0 +1,308 @@
+@page "/rooms"
+@using Models
+@using HotelXAI.Web.Service
+@using HotelXAI.Web.Service.IService
+@using Business.Repository.IRepository
+
+@inject IHotelApplicationService HotelService
+@inject NotificationService NotificationService
+@inject IHotelRoomRepository RoomRepository
+@inject BlazorStateService StateService
+@inject IJSRuntime JS
+
+<PageTitle>Hotel Rooms - Browse All Rooms</PageTitle>
+
+<div class="container-xxl py-5">
+    <div class="container">
+        <!-- Header -->
+        <div class="text-center mb-5">
+            <h1 class="mb-3">Explore Our Rooms</h1>
+            <p class="text-muted">Find the perfect room for your stay</p>
+        </div>
+
+        <!-- Filters -->
+        <div class="card mb-4">
+            <div class="card-body">
+                <div class="row g-3">
+                    <!-- Date Filters -->
+                    <div class="col-md-2">
+                        <label class="form-label fw-bold">Check-In</label>
+                        <input type="date" @bind="filterCheckIn" class="form-control" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-bold">Check-Out</label>
+                        <input type="date" @bind="filterCheckOut" class="form-control" min="@filterCheckIn.AddDays(1).ToString("yyyy-MM-dd")" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Max Price (£)</label>
+                        <input type="number" @bind="filterMaxPrice" @bind:event="oninput" class="form-control" placeholder="Any" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Room Type</label>
+                        <select @bind="filterRoomType" class="form-select">
+                            <option value="">All Types</option>
+                            @foreach (var type in RoomTypes)
+                            {
+                                <option value="@type">@type</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Guests</label>
+                        <input type="number" @bind="filterOccupancy" @bind:event="oninput" class="form-control" placeholder="Any" min="1" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">&nbsp;</label>
+                        <button @onclick="ApplyFilters" class="btn btn-primary w-100">
+                            <span class="spinner-border spinner-border-sm me-2" style="display:@(isSearching ? "inline-block" : "none")"></span>
+                            Search
+                        </button>
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-12">
+                        <label class="form-label">Amenities</label>
+                        @if (allAmenities.Any())
+                        {
+                            <div class="d-flex flex-wrap gap-2">
+                                @foreach (var amenity in allAmenities)
+                                {
+                                    <button type="button"
+                                            class="btn btn-sm @(selectedAmenityIds.Contains(amenity.Id) ? "btn-primary" : "btn-outline-primary")"
+                                            @onclick="() => ToggleAmenityFilter(amenity.Id)">
+                                        <i class="@amenity.IconName me-1"></i>@amenity.Name
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results Count -->
+        @if (filteredRooms != null)
+        {
+            <div class="mb-3">
+                <p class="text-muted">Found <strong>@filteredRooms.Count</strong> room(s)</p>
+            </div>
+        }
+
+        <!-- Room Grid -->
+        <div class="row g-4">
+            @if (isLoading)
+            {
+                <div class="col-12 text-center">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="mt-2">Loading rooms...</p>
+                </div>
+            }
+            else if (filteredRooms != null && filteredRooms.Any())
+            {
+                @foreach (var room in filteredRooms)
+                {
+                    <div class="col-lg-4 col-md-6 wow fadeInUp" data-wow-delay="0.1s">
+                        <div class="card h-100 shadow-sm">
+                            <!-- Image -->
+                            @if (room.ImageUrls != null && room.ImageUrls.Any())
+                            {
+                                <img src="@room.ImageUrls.First()" class="card-img-top" style="height: 200px; object-fit: cover;" alt="@room.Name" />
+                            }
+                            else if (!string.IsNullOrEmpty(room.ImageUrl))
+                            {
+                                <img src="@room.ImageUrl" class="card-img-top" style="height: 200px; object-fit: cover;" alt="@room.Name" />
+                            }
+                            else
+                            {
+                                <div class="bg-light" style="height: 200px; display: flex; align-items: center; justify-content: center;">
+                                    <span class="text-muted">No Image</span>
+                                </div>
+                            }
+
+                            <div class="card-body d-flex flex-column">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <h5 class="card-title">@room.Name</h5>
+                                    <span class="badge bg-success">
+                                        <i class="fas fa-check-circle me-1"></i>Available
+                                    </span>
+                                </div>
+                                <p class="card-text text-muted flex-grow-1">@room.Description</p>
+
+                                <div class="row mb-3">
+                                    <div class="col-6">
+                                        <small class="text-muted">Type</small>
+                                        <p class="mb-0">@room.RoomCategory</p>
+                                    </div>
+                                    <div class="col-6">
+                                        <small class="text-muted">Occupancy</small>
+                                        <p class="mb-0">@room.MaxAdultCount adults + @room.MaxChildCount children (max @room.MaxGuestCount)</p>
+                                    </div>
+                                </div>
+
+                                <div class="row mb-3">
+                                    <div class="col-6">
+                                        <small class="text-muted">Rating</small>
+                                        <p class="mb-0">
+                                            <i class="fas fa-star text-warning"></i> @room.CustomerRating/5
+                                        </p>
+                                    </div>
+                                    <div class="col-6">
+                                        <small class="text-muted">Size</small>
+                                        <p class="mb-0">@room.RoomSize</p>
+                                    </div>
+                                    <div class="col-6">
+                                        <small class="text-muted">Beds/Floor</small>
+                                        <p class="mb-0">@room.BedCount bed(s), Floor @room.FloorNumber</p>
+                                    </div>
+                                </div>
+
+                                @if (room.AmenitiesList.Any())
+                                {
+                                    <div class="mb-3 d-flex flex-wrap gap-1">
+                                        @foreach (var amenity in room.AmenitiesList.Take(4))
+                                        {
+                                            <span class="badge bg-light text-dark border">
+                                                <i class="@amenity.IconName me-1"></i>@amenity.Name
+                                            </span>
+                                        }
+                                    </div>
+                                }
+
+                                <div class="d-flex justify-content-between align-items-center mt-auto gap-2">
+                                    <h5 class="mb-0 text-primary">£@room.MinNightlyRate - £@room.MaxNightlyRate<small class="fs-6">/night</small></h5>
+                                    <div class="btn-group" role="group">
+                                        <NavLink href="@($"/room-detail/{room.Id}")" class="btn btn-sm btn-outline-primary">
+                                            Details
+                                        </NavLink>
+                                        <NavLink href="@($"/book?roomId={room.Id}")" class="btn btn-sm btn-outline-primary">
+                                            Book
+                                        </NavLink>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            }
+            else if (!isLoading && filteredRooms != null)
+            {
+                <div class="col-12 text-center">
+                    <p class="text-muted">No rooms match your criteria.</p>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+
+@code {
+    [SupplyParameterFromQuery(Name = "occupancy")]
+    public int? QueryOccupancy { get; set; }
+
+    private List<HotelRoomDTO> allRooms = new();
+    private List<HotelRoomDTO>? filteredRooms;
+    private List<string> RoomTypes = new();
+    private List<HotelAmenityDTO> allAmenities = new();
+    private HotelRoomDTO? selectedRoom;
+
+    private DateTime filterCheckIn = DateTime.Today.AddDays(1);
+    private DateTime filterCheckOut = DateTime.Today.AddDays(2);
+    private decimal? filterMaxPrice;
+    private string? filterRoomType;
+    private int? filterOccupancy;
+    private HashSet<int> selectedAmenityIds = new();
+
+    private bool isLoading = true;
+    private bool isSearching = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // Load all rooms
+            allRooms = await HotelService.GetAvailableRoomsAsync();
+            filteredRooms = allRooms;
+
+            if (QueryOccupancy.HasValue)
+            {
+                filterOccupancy = QueryOccupancy;
+            }
+
+            // Load room types for filter
+            RoomTypes = await HotelService.GetRoomTypesAsync();
+            allAmenities = await HotelService.GetAllAmenitiesAsync();
+
+            if (QueryOccupancy.HasValue)
+            {
+                await ApplyFilters();
+            }
+
+            isLoading = false;
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Error loading rooms: {ex.Message}");
+            isLoading = false;
+        }
+    }
+
+    private async Task ApplyFilters()
+    {
+        isSearching = true;
+        try
+        {
+            // Use date-based search if dates are provided
+            if (filterCheckIn < filterCheckOut)
+            {
+                filteredRooms = await HotelService.SearchRoomsByDateAsync(
+                    filterCheckIn,
+                    filterCheckOut,
+                    filterMaxPrice,
+                    filterOccupancy,
+                    roomType: filterRoomType,
+                    amenityIds: selectedAmenityIds.ToList()
+                );
+            }
+            else
+            {
+                filteredRooms = await HotelService.SearchRoomsAsync(
+                    filterMaxPrice,
+                    filterOccupancy,
+                    roomType: filterRoomType,
+                    amenityIds: selectedAmenityIds.ToList()
+                );
+            }
+            
+            NotificationService.Success($"Found {filteredRooms.Count} room(s)");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Error filtering rooms: {ex.Message}");
+        }
+        finally
+        {
+            isSearching = false;
+        }
+    }
+
+    private void ToggleAmenityFilter(int amenityId)
+    {
+        if (selectedAmenityIds.Contains(amenityId))
+        {
+            selectedAmenityIds.Remove(amenityId);
+        }
+        else
+        {
+            selectedAmenityIds.Add(amenityId);
+        }
+    }
+
+    private async Task OnBookingModalClose()
+    {
+        // Hide the modal
+        await JS.InvokeVoidAsync("hideModal", "bookingModal");
+        selectedRoom = null;
+    }
+}

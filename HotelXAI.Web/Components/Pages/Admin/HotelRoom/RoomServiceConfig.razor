@@ -1,0 +1,186 @@
+@page "/room-service-config/{RoomId:int}"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+
+@using Models
+@using Business.Repository.IRepository
+
+@inject IHotelServiceRepository ServiceRepository
+@inject IHotelRoomRepository RoomRepository
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JsRuntime
+
+<div class="row mt-4">
+    <div class="col-md-10">
+        <div class="card shadow-lg">
+            <div class="card-header bg-info text-white">
+                <h4 class="mb-0">Configure Services for @RoomName</h4>
+            </div>
+            <div class="card-body">
+                @if (AllServices != null && AllServices.Any())
+                {
+                    <div class="row">
+                        @foreach (var service in AllServices)
+                        {
+                            var roomService = AssignedServices.FirstOrDefault(rs => rs.HotelServiceId == service.Id);
+                            var isAssigned = roomService != null;
+                            var availability = isAssigned ? roomService.ServiceAvailability : "Optional";
+
+                            <div class="col-md-6 mb-4">
+                                <div class="card @(isAssigned ? "border-success" : "border-light")">
+                                    <div class="card-body">
+                                        <div class="d-flex justify-content-between align-items-start mb-2">
+                                            <div>
+                                                <h6 class="card-title mb-0">
+                                                    <i class="@service.IconName me-2 text-primary"></i>
+                                                    @service.Name
+                                                </h6>
+                                                <small class="text-muted">$@service.Price.ToString("F2")</small>
+                                            </div>
+                                            <span class="badge @(service.ServiceType == "Complimentary" ? "bg-warning" : "bg-info")">
+                                                @service.ServiceType
+                                            </span>
+                                        </div>
+
+                                        <p class="card-text small text-muted mb-3">@service.Description</p>
+
+                                        @if (isAssigned)
+                                        {
+                                            <div class="mb-2">
+                                                <label class="form-label small fw-semibold mb-2">Availability for Guests:</label>
+                                                <div class="btn-group w-100" role="group">
+                                                    @if (availability == "Complimentary")
+                                                    {
+                                                        <input type="radio" class="btn-check" name="availability_@service.Id" 
+                                                               id="complimentary_@service.Id" value="Complimentary" 
+                                                               @onchange="(e) => UpdateAvailability(service.Id, (string)e.Value)"
+                                                               checked />
+                                                    }
+                                                    else
+                                                    {
+                                                        <input type="radio" class="btn-check" name="availability_@service.Id" 
+                                                               id="complimentary_@service.Id" value="Complimentary" 
+                                                               @onchange="(e) => UpdateAvailability(service.Id, (string)e.Value)" />
+                                                    }
+                                                    <label class="btn btn-outline-warning btn-sm" for="complimentary_@service.Id">
+                                                        Free (Complimentary)
+                                                    </label>
+
+                                                    @if (availability == "Optional")
+                                                    {
+                                                        <input type="radio" class="btn-check" name="availability_@service.Id" 
+                                                               id="optional_@service.Id" value="Optional" 
+                                                               @onchange="(e) => UpdateAvailability(service.Id, (string)e.Value)"
+                                                               checked />
+                                                    }
+                                                    else
+                                                    {
+                                                        <input type="radio" class="btn-check" name="availability_@service.Id" 
+                                                               id="optional_@service.Id" value="Optional" 
+                                                               @onchange="(e) => UpdateAvailability(service.Id, (string)e.Value)" />
+                                                    }
+                                                    <label class="btn btn-outline-info btn-sm" for="optional_@service.Id">
+                                                        Optional (Paid)
+                                                    </label>
+                                                </div>
+                                            </div>
+
+                                            <button type="button" class="btn btn-danger btn-sm w-100 mt-2" 
+                                                    @onclick="() => RemoveService(service.Id)">
+                                                <i class="bi bi-trash me-1"></i>Remove Service
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn btn-success btn-sm w-100" 
+                                                    @onclick="() => AddService(service.Id)">
+                                                <i class="bi bi-plus-circle me-1"></i>Add to Room
+                                            </button>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-info">No services available. Please create services first.</div>
+                }
+
+                <div class="d-grid gap-2 mt-4">
+                    <button type="button" class="btn btn-secondary" @onclick="BackToRooms">
+                        <i class="bi bi-arrow-left me-2"></i>Back to Rooms
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int RoomId { get; set; }
+
+    private string RoomName = string.Empty;
+    private IEnumerable<HotelServiceDTO> AllServices = new List<HotelServiceDTO>();
+    private IEnumerable<RoomServiceDTO> AssignedServices = new List<RoomServiceDTO>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var room = await RoomRepository.GetHotelRoom(RoomId);
+        RoomName = room?.Name ?? "Unknown Room";
+
+        AllServices = await ServiceRepository.GetAvailableServices();
+        AssignedServices = await ServiceRepository.GetServicesByRoomId(RoomId);
+    }
+
+    private async Task AddService(int serviceId)
+    {
+        try
+        {
+            await ServiceRepository.AddServiceToRoom(RoomId, serviceId, "Optional");
+            AssignedServices = await ServiceRepository.GetServicesByRoomId(RoomId);
+            await JsRuntime.InvokeVoidAsync("alert", "Service added successfully!");
+        }
+        catch (Exception ex)
+        {
+            await JsRuntime.InvokeVoidAsync("alert", $"Error: {ex.Message}");
+        }
+    }
+
+    private async Task RemoveService(int serviceId)
+    {
+        var confirm = await JsRuntime.InvokeAsync<bool>("confirm", "Remove this service from the room?");
+        if (!confirm)
+            return;
+
+        try
+        {
+            await ServiceRepository.RemoveServiceFromRoom(RoomId, serviceId);
+            AssignedServices = await ServiceRepository.GetServicesByRoomId(RoomId);
+            await JsRuntime.InvokeVoidAsync("alert", "Service removed successfully!");
+        }
+        catch (Exception ex)
+        {
+            await JsRuntime.InvokeVoidAsync("alert", $"Error: {ex.Message}");
+        }
+    }
+
+    private async Task UpdateAvailability(int serviceId, string availability)
+    {
+        try
+        {
+            await ServiceRepository.AddServiceToRoom(RoomId, serviceId, availability);
+        }
+        catch (Exception ex)
+        {
+            await JsRuntime.InvokeVoidAsync("alert", $"Error: {ex.Message}");
+        }
+    }
+
+    private void BackToRooms()
+    {
+        NavigationManager.NavigateTo("/hotel-room");
+    }
+}

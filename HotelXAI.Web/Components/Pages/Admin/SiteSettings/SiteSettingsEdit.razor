@@ -1,0 +1,86 @@
+@page "/admin/site-settings"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@using Business.Repository.IRepository
+@using Models
+@inject ISiteSettingsRepository SiteSettingsRepository
+@inject NavigationManager NavigationManager
+
+<PageTitle>Site Settings</PageTitle>
+
+<div class="container-xxl py-4">
+    <h3 class="mb-3">Site Settings</h3>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <EditForm Model="model" OnValidSubmit="SaveAsync" FormName="SiteSettingsForm">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Site Name</label>
+                        <InputText @bind-Value="model.SiteName" class="form-control" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Email</label>
+                        <InputText @bind-Value="model.Email" class="form-control" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Phone</label>
+                        <InputText @bind-Value="model.Phone" class="form-control" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Address</label>
+                        <InputText @bind-Value="model.Address" class="form-control" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Facebook URL</label>
+                        <InputText @bind-Value="model.FacebookUrl" class="form-control" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Twitter URL</label>
+                        <InputText @bind-Value="model.TwitterUrl" class="form-control" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">LinkedIn URL</label>
+                        <InputText @bind-Value="model.LinkedInUrl" class="form-control" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Instagram URL</label>
+                        <InputText @bind-Value="model.InstagramUrl" class="form-control" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">YouTube URL</label>
+                        <InputText @bind-Value="model.YouTubeUrl" class="form-control" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Logo URL</label>
+                        <InputText @bind-Value="model.Logo" class="form-control" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Description</label>
+                        <InputTextArea @bind-Value="model.Description" class="form-control" rows="4" />
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary mt-3">Save Settings</button>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    private SiteSettingsDTO model = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        model = await SiteSettingsRepository.GetSiteSettings();
+    }
+
+    private async Task SaveAsync()
+    {
+        model = await SiteSettingsRepository.UpdateSiteSettings(model);
+        NavigationManager.NavigateTo("/admin/site-settings", forceLoad: true);
+    }
+}

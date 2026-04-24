@@ -1,0 +1,60 @@
+﻿@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = "Admin")]
+
+<aside class="bg-dark text-white p-4" style="width: 250px; min-height: 100vh; overflow-y: auto;">
+    <a href="/" class="navbar-brand d-flex align-items-center mb-4">
+        <h5 class="m-0 text-primary text-uppercase fw-bold">HotelXAI</h5>
+    </a>
+
+    <nav class="nav flex-column gap-1">
+        <div class="nav-item">
+            <NavLink class="nav-link text-white" href="/admin/dashboard" Match="NavLinkMatch.Prefix">
+                <i class="bi bi-speedometer2" style="text-box-trim: trim-both;"></i> Dashboard
+            </NavLink>
+        </div>
+
+        <div class="nav-item">
+            <NavLink class="nav-link text-white" href="/admin/bookings" Match="NavLinkMatch.Prefix">
+                <i class="bi bi-calendar-check" style="text-box-trim: trim-both;"></i> Bookings
+            </NavLink>
+        </div>
+
+        <div class="nav-item">
+            <NavLink class="nav-link text-white" href="/hotel-room" Match="NavLinkMatch.Prefix">
+                <i class="bi bi-door-closed" style="text-box-trim: trim-both;"></i> Rooms
+            </NavLink>
+        </div>
+
+        <div class="nav-item">
+            <NavLink class="nav-link text-white" href="/hotel-amenity" Match="NavLinkMatch.Prefix">
+                <i class="bi bi-stars" style="text-box-trim: trim-both;"></i> Amenities
+            </NavLink>
+        </div>
+
+        <div class="nav-item">
+            <NavLink class="nav-link text-white" href="/admin/testimonials" Match="NavLinkMatch.Prefix">
+                <i class="bi bi-chat-square-quote" style="text-box-trim: trim-both;"></i> Testimonials
+            </NavLink>
+        </div>
+
+        <div class="nav-item">
+            <NavLink class="nav-link text-white" href="/admin/newsletters" Match="NavLinkMatch.Prefix">
+                <i class="bi bi-envelope" style="text-box-trim: trim-both;"></i> Newsletters
+            </NavLink>
+        </div>
+
+        @* <div class="nav-item">
+            <NavLink class="nav-link text-white" href="/admin/site-settings" Match="NavLinkMatch.Prefix">
+                <i class="bi bi-gear" style="text-box-trim: trim-both;"></i> Site Settings
+            </NavLink>
+        </div> *@
+
+        <hr class="bg-white-50" />
+
+        <div class="nav-item">
+            <a class="nav-link text-white" href="Identity/Account/Logout">
+                <i class="bi bi-box-arrow-right" style="text-box-trim: trim-both;"></i> Logout
+            </a>
+        </div>
+    </nav>
+</aside>

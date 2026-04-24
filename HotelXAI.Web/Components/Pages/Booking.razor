@@ -1,0 +1,622 @@
+﻿@page "/book"
+@using System.ComponentModel.DataAnnotations
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using Business.Repository.IRepository
+@using Models
+@inject IHotelRoomRepository HotelRoomRepository
+@inject IBookingRepository BookingRepository
+@inject IHotelServiceRepository ServiceRepository
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@attribute [Authorize]
+
+<PageTitle>Booking</PageTitle>
+
+<div class="container-xxl py-5">
+    <div class="container">
+        <div class="text-center mb-5">
+            <h1 class="mb-3">Complete Your Booking</h1>
+            @if (selectedRoom != null)
+            {
+                <p class="text-muted">You're booking: <strong>@selectedRoom.Name</strong></p>
+            }
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(statusMessage))
+        {
+            <div class="alert @(isSuccess ? "alert-success" : "alert-danger") alert-dismissible fade show" role="alert">
+                @statusMessage
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        }
+
+        @if (selectedRoom == null)
+        {
+            <div class="row justify-content-center">
+                <div class="col-lg-6">
+                    <div class="alert alert-warning" role="alert">
+                        <h4 class="alert-heading">Room Not Found</h4>
+                        <p>Please select a room from our available options to proceed with booking.</p>
+                        <a href="/" class="btn btn-primary">Browse Rooms</a>
+                    </div>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="row g-4">
+                <!-- Room Details & Booking Form -->
+                <div class="col-lg-7">
+                    <!-- Room Information Card -->
+                    <div class="card shadow-sm mb-4 border-0">
+                        <div class="card-header bg-white border-bottom-0">
+                            <h5 class="mb-0 text-primary">Room Details</h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="row mb-4">
+                                <div class="col-md-6">
+                                    <p class="text-muted mb-1">Room Name</p>
+                                    <h6 class="fw-bold">@selectedRoom.Name</h6>
+                                </div>
+                                <div class="col-md-6">
+                                    <p class="text-muted mb-1">Room Type</p>
+                                    <h6 class="fw-bold">@selectedRoom.RoomType</h6>
+                                </div>
+                            </div>
+                            <hr />
+                            <div class="row">
+                                <div class="col-md-4">
+                                    <p class="text-muted mb-1">Capacity</p>
+                                    <h6 class="fw-bold"><i class="fa fa-users me-2"></i>@selectedRoom.Occupancy Guest@(selectedRoom.Occupancy > 1 ? "s" : "")</h6>
+                                </div>
+                                <div class="col-md-4">
+                                    <p class="text-muted mb-1">Beds</p>
+                                    <h6 class="fw-bold"><i class="fa fa-bed me-2"></i>@selectedRoom.BedCount Bed@(selectedRoom.BedCount > 1 ? "s" : "")</h6>
+                                </div>
+                                <div class="col-md-4">
+                                    <p class="text-muted mb-1">Floor</p>
+                                    <h6 class="fw-bold"><i class="fa fa-arrow-up me-2"></i>Floor @selectedRoom.FloorNumber</h6>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Amenities Card -->
+                    @if (selectedRoom.AmenitiesList?.Any() == true)
+                    {
+                        <div class="card shadow-sm mb-4 border-0">
+                            <div class="card-header bg-white border-bottom-0">
+                                <h5 class="mb-0 text-primary">Amenities Included</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="row">
+                                    @foreach (var amenity in selectedRoom.AmenitiesList)
+                                    {
+                                        <div class="col-md-6 mb-2">
+                                            <span class="badge bg-light text-dark py-2 px-3 w-100">
+                                                <i class="@amenity.IconName text-success me-2"></i>@amenity.Name
+                                            </span>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    <!-- Complimentary Services Card -->
+                    @if (complimentaryServices.Any())
+                    {
+                        <div class="card shadow-sm mb-4 border-0">
+                            <div class="card-header bg-white border-bottom-0">
+                                <h5 class="mb-0 text-success"><i class="fa fa-star me-2"></i>Free Services</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="row">
+                                    @foreach (var service in complimentaryServices)
+                                    {
+                                        <div class="col-md-6 mb-2">
+                                            <span class="badge bg-light text-dark py-2 px-3 w-100">
+                                                <i class="@service.IconName text-success me-2"></i>@service.Name
+                                            </span>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    <!-- Booking Form Card -->
+                    <div class="card shadow-sm border-0">
+                        <div class="card-header bg-primary text-white">
+                            <h5 class="mb-0">Booking Information</h5>
+                        </div>
+                        <div class="card-body">
+                            <EditForm Model="booking" OnValidSubmit="SubmitAsync" FormName="BookingForm">
+                                <DataAnnotationsValidator />
+                                @if (showValidationErrors)
+                                {
+                                    <ValidationSummary class="alert alert-danger" />
+                                }
+
+                                <!-- Guest Information (Read-only) -->
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Guest Name</label>
+                                    <div class="form-control-plaintext bg-light p-3 rounded">@currentUserName</div>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Email Address</label>
+                                    <div class="form-control-plaintext bg-light p-3 rounded">@currentUserEmail</div>
+                                </div>
+
+                                <!-- Date Selection -->
+                                <hr class="my-4" />
+                                <h6 class="fw-bold text-primary mb-3">Select Your Dates</h6>
+
+                                <div class="row mb-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold">Check-In Date <span class="text-danger">*</span></label>
+                                        <InputDate @bind-Value="booking.CheckIn" class="form-control" @onchange="OnCheckInChanged" />
+                                        <small class="text-muted">Earliest: @DateTime.Today.AddDays(1).ToShortDateString()</small>
+                                        <ValidationMessage For="() => booking.CheckIn" />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold">Check-Out Date <span class="text-danger">*</span></label>
+                                        <InputDate @bind-Value="booking.CheckOut" class="form-control" @onchange="OnCheckOutChanged" />
+                                        <small class="text-muted">Max: @booking.CheckIn.AddDays(30).ToShortDateString()</small>
+                                        <ValidationMessage For="() => booking.CheckOut" />
+                                    </div>
+                                </div>
+
+                                @if (booking.CheckOut > booking.CheckIn)
+                                {
+                                    <div class="alert alert-info mb-3">
+                                        <strong>Duration:</strong> @NumberOfNights night@(NumberOfNights != 1 ? "s" : "")
+                                    </div>
+                                }
+
+                                <!-- Availability Status -->
+                                @if (!string.IsNullOrEmpty(availabilityMessage))
+                                {
+                                    <div class="alert @(availabilityMessage.StartsWith("✓") ? "alert-success" : "alert-danger") mb-3">
+                                        @availabilityMessage
+                                    </div>
+                                }
+
+                                <!-- Optional Services -->
+                                @if (optionalServices.Any())
+                                {
+                                    <hr class="my-4" />
+                                    <h6 class="fw-bold text-primary mb-3">Additional Services</h6>
+                                    <p class="text-muted small mb-3">Select any extra services you'd like to add</p>
+                                    
+                                    @foreach (var service in optionalServices)
+                                    {
+                                        var isSelected = selectedServices.Any(ss => ss.HotelServiceId == service.Id && ss.Quantity > 0);
+                                        <div class="card mb-2 border">
+                                            <div class="card-body">
+                                                <div class="row align-items-center">
+                                                    <div class="col-md-7">
+                                                        <div class="form-check">
+                                                            <input type="checkbox" class="form-check-input" 
+                                                                   id="service_@service.Id" 
+                                                                   checked="@isSelected"
+                                                                   @onchange="(e) => ToggleService(service, (bool)e.Value)" />
+                                                            <label class="form-check-label" for="service_@service.Id">
+                                                                <strong>@service.Name</strong>
+                                                                @if (!string.IsNullOrWhiteSpace(service.Description))
+                                                                {
+                                                                    <br />
+                                                                    <small class="text-muted">@service.Description</small>
+                                                                }
+                                                            </label>
+                                                        </div>
+                                                    </div>
+                                                    <div class="col-md-5">
+                                                        <div class="row align-items-center">
+                                                            @if (isSelected)
+                                                            {
+                                                                var serviceSelection = selectedServices.First(ss => ss.HotelServiceId == service.Id && ss.Quantity > 0);
+                                                                <div class="col-auto">
+                                                                    <InputNumber @bind-Value="serviceSelection.Quantity" class="form-control form-control-sm" min="1" max="100" style="width: 60px;" />
+                                                                </div>
+                                                                <div class="col-auto ms-2">
+                                                                    <span class="badge bg-primary">£@(service.Price * serviceSelection.Quantity)</span>
+                                                                </div>
+                                                            }
+                                                            else
+                                                            {
+                                                                <div class="col-12 text-end">
+                                                                    <span class="badge bg-secondary">£@service.Price each</span>
+                                                                </div>
+                                                            }
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    }
+                                }
+
+                                <!-- Submit Button -->
+                                <div class="mt-4">
+                                    <button type="submit" class="btn btn-primary btn-lg w-100" disabled="@(isSubmitting || !IsFormValid())">
+                                        @(isSubmitting ? "Processing Booking..." : "Confirm Booking")
+                                    </button>
+                                </div>
+                            </EditForm>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Price Summary Sidebar -->
+                <div class="col-lg-5">
+                    <div class="card shadow-sm sticky-top border-0" style="top: 20px;">
+                        <div class="card-header bg-dark text-white">
+                            <h5 class="mb-0"><i class="fa fa-receipt me-2"></i>Price Breakdown</h5>
+                        </div>
+                        <div class="card-body">
+                            <!-- Room Details -->
+                            <div class="mb-3">
+                                <p class="text-muted mb-1">Room Rate</p>
+                                <h6 class="fw-bold">@selectedRoom.Name</h6>
+                                <p class="text-muted small">£@selectedRoom.PricePerNight per night</p>
+                            </div>
+
+                            <!-- Dates & Duration -->
+                            @if (NumberOfNights > 0)
+                            {
+                                <div class="bg-light p-3 rounded mb-3">
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span>Check-In:</span>
+                                        <strong>@booking.CheckIn.ToShortDateString()</strong>
+                                    </div>
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span>Check-Out:</span>
+                                        <strong>@booking.CheckOut.ToShortDateString()</strong>
+                                    </div>
+                                    <hr class="my-2" />
+                                    <div class="d-flex justify-content-between">
+                                        <span>Duration:</span>
+                                        <strong>@NumberOfNights night@(NumberOfNights != 1 ? "s" : "")</strong>
+                                    </div>
+                                </div>
+
+                                <!-- Room Cost -->
+                                <div class="mb-3 pb-3 border-bottom">
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span>Room Cost</span>
+                                        <span>£@selectedRoom.PricePerNight × @NumberOfNights</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between fw-bold fs-5">
+                                        <span></span>
+                                        <span>£@(selectedRoom.PricePerNight * NumberOfNights)</span>
+                                    </div>
+                                </div>
+
+                                <!-- Additional Services -->
+                                @if (selectedServices.Any(s => s.Quantity > 0))
+                                {
+                                    <div class="mb-3 pb-3 border-bottom">
+                                        <p class="text-muted mb-2">Additional Services</p>
+                                        @foreach (var service in selectedServices.Where(s => s.Quantity > 0))
+                                        {
+                                            var serviceDetail = optionalServices.FirstOrDefault(os => os.Id == service.HotelServiceId);
+                                            if (serviceDetail != null)
+                                            {
+                                                <div class="d-flex justify-content-between mb-1 small">
+                                                    <span>@serviceDetail.Name (×@service.Quantity)</span>
+                                                    <span>£@(serviceDetail.Price * service.Quantity)</span>
+                                                </div>
+                                            }
+                                        }
+                                    </div>
+                                }
+
+                                <!-- Total Cost -->
+                                <div class="bg-primary text-white p-3 rounded text-center">
+                                    <p class="mb-1 small">Total Amount</p>
+                                    <h3 class="mb-0">£@CalculateTotalCost().ToString("F2")</h3>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="alert alert-info mb-0">
+                                    <small>Select check-in and check-out dates to see pricing</small>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "roomId")]
+    public int? RoomIdQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "checkIn")]
+    public DateTime? CheckIn { get; set; }
+    [SupplyParameterFromQuery(Name = "checkOut")]
+    public DateTime? CheckOut { get; set; }
+
+    private HotelRoomDTO? selectedRoom;
+    private BookingRequestModel booking = new();
+    private string? statusMessage;
+    private bool isSuccess;
+    private bool isSubmitting;
+    private bool showValidationErrors = false;
+    private string? availabilityMessage;
+    private string currentUserName = string.Empty;
+    private string currentUserEmail = string.Empty;
+    private string? currentUserId;
+
+    private List<HotelServiceDTO> complimentaryServices = new();
+    private List<HotelServiceDTO> optionalServices = new();
+    private List<BookingServiceDTO> selectedServices = new();
+
+    private int NumberOfNights => booking.CheckOut > booking.CheckIn
+        ? (int)(booking.CheckOut - booking.CheckIn).TotalDays
+        : 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCurrentUser();
+
+        // Load selected room from query parameter
+        if (RoomIdQuery.HasValue && RoomIdQuery > 0)
+        {
+            selectedRoom = await HotelRoomRepository.GetHotelRoomById(RoomIdQuery.Value);
+            if (selectedRoom != null)
+            {
+                await LoadRoomServices();
+            }
+        }
+
+        booking = new BookingRequestModel
+        {
+            CheckIn = CheckIn ?? DateTime.Today.AddDays(1),
+            CheckOut = CheckOut ?? DateTime.Today.AddDays(2),
+            Guests = selectedRoom?.Occupancy ?? 1,
+            RoomId = RoomIdQuery ?? 0,
+            FullName = currentUserName,
+            Email = currentUserEmail
+        };
+    }
+
+    private async Task LoadCurrentUser()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (user?.Identity?.IsAuthenticated == true)
+        {
+            currentUserName = user.FindFirst(ClaimTypes.Name)?.Value ?? "Guest";
+            currentUserEmail = user.FindFirst(ClaimTypes.Email)?.Value ?? string.Empty;
+            currentUserId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        }
+    }
+
+    private async Task OnCheckInChanged(ChangeEventArgs e)
+    {
+        if (booking.CheckOut <= booking.CheckIn)
+        {
+            booking.CheckOut = booking.CheckIn.AddDays(1);
+        }
+        await CheckRoomAvailability();
+    }
+
+    private async Task OnCheckOutChanged(ChangeEventArgs e)
+    {
+        if (booking.CheckOut <= booking.CheckIn)
+        {
+            booking.CheckOut = booking.CheckIn.AddDays(1);
+        }
+        await CheckRoomAvailability();
+    }
+
+    private async Task CheckRoomAvailability()
+    {
+        if (selectedRoom != null && booking.CheckIn < booking.CheckOut)
+        {
+            try
+            {
+                var isAvailable = await BookingRepository.IsRoomAvailableAsync(
+                    selectedRoom.Id, booking.CheckIn, booking.CheckOut);
+                
+                availabilityMessage = isAvailable 
+                    ? "✓ Room is available for selected dates" 
+                    : "✗ Room is NOT available for selected dates";
+            }
+            catch
+            {
+                availabilityMessage = null;
+            }
+        }
+        else
+        {
+            availabilityMessage = null;
+        }
+    }
+
+    private async Task LoadRoomServices()
+    {
+        if (selectedRoom == null)
+            return;
+
+        complimentaryServices = (await ServiceRepository.GetComplimentaryServicesByRoomId(selectedRoom.Id))
+            .OrderBy(s => s.Name)
+            .ToList();
+
+        optionalServices = (await ServiceRepository.GetOptionalServicesByRoomId(selectedRoom.Id))
+            .OrderBy(s => s.Name)
+            .ToList();
+
+        selectedServices = optionalServices.Select(s => new BookingServiceDTO
+        {
+            HotelServiceId = s.Id,
+            HotelService = s,
+            Quantity = 0,
+            UnitPrice = s.Price,
+            TotalPrice = 0
+        }).ToList();
+    }
+
+    private void ToggleService(HotelServiceDTO service, bool isSelected)
+    {
+        var serviceSelection = selectedServices.FirstOrDefault(s => s.HotelServiceId == service.Id);
+        if (serviceSelection != null)
+        {
+            serviceSelection.Quantity = isSelected ? 1 : 0;
+            serviceSelection.TotalPrice = service.Price * serviceSelection.Quantity;
+        }
+    }
+
+    private decimal CalculateTotalCost()
+    {
+        if (selectedRoom == null || NumberOfNights == 0)
+            return 0;
+
+        decimal roomCost = selectedRoom.PricePerNight * NumberOfNights;
+        decimal servicesCost = selectedServices
+            .Where(s => s.Quantity > 0)
+            .Sum(s => s.TotalPrice);
+
+        return roomCost + servicesCost;
+    }
+
+    private bool IsFormValid()
+    {
+        if (string.IsNullOrWhiteSpace(currentUserName) || 
+            string.IsNullOrWhiteSpace(currentUserEmail) ||
+            selectedRoom == null)
+        {
+            return false;
+        }
+
+        if (booking.CheckOut <= booking.CheckIn)
+        {
+            return false;
+        }
+
+        if (booking.CheckIn < DateTime.Today)
+        {
+            return false;
+        }
+
+        if ((booking.CheckOut - booking.CheckIn).TotalDays > 30)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private async Task SubmitAsync()
+    {
+        isSubmitting = true;
+        showValidationErrors = true;
+        statusMessage = null;
+        try
+        {
+            if (!IsFormValid())
+            {
+                statusMessage = "Please fill in all required information.";
+                isSuccess = false;
+                return;
+            }
+
+            if (selectedRoom == null)
+            {
+                statusMessage = "Room not found.";
+                isSuccess = false;
+                return;
+            }
+
+            if ((booking.CheckOut - booking.CheckIn).TotalDays > 30)
+            {
+                statusMessage = "Maximum stay is 30 nights.";
+                isSuccess = false;
+                return;
+            }
+
+            var isAvailable = await BookingRepository.IsRoomAvailableAsync(
+                selectedRoom.Id, booking.CheckIn, booking.CheckOut);
+
+            if (!isAvailable)
+            {
+                statusMessage = "This room is no longer available for the selected dates.";
+                isSuccess = false;
+                return;
+            }
+
+            var selectedServicesList = selectedServices
+                .Where(s => s.Quantity > 0)
+                .ToList();
+
+            var bookingDTO = new BookingDTO
+            {
+                HotelRoomId = selectedRoom.Id,
+                UserId = currentUserId,
+                UserName = currentUserName,
+                UserEmail = currentUserEmail,
+                CheckInDate = booking.CheckIn,
+                CheckOutDate = booking.CheckOut,
+                NumberOfGuests = selectedRoom.Occupancy,
+                SpecialRequests = null,
+                Status = "Confirmed",
+                SelectedServices = selectedServicesList
+            };
+
+            var createdBooking = await BookingRepository.CreateBooking(bookingDTO);
+            var roomCost = selectedRoom.PricePerNight * NumberOfNights;
+            var servicesCost = selectedServicesList.Sum(s => s.TotalPrice);
+            var totalCost = roomCost + servicesCost;
+
+            var servicesSummary = selectedServicesList.Any()
+                ? $" + {selectedServicesList.Count} service(s) (£{servicesCost})"
+                : "";
+
+            statusMessage = $"✓ Booking Confirmed! ID: #{createdBooking.Id} | " +
+                $"{NumberOfNights} night(s) × £{selectedRoom.PricePerNight}{servicesSummary} = " +
+                $"Total: £{totalCost} | Confirmation sent to {currentUserEmail}";
+            isSuccess = true;
+
+            await Task.Delay(3000);
+            booking = new BookingRequestModel
+            {
+                CheckIn = DateTime.Today.AddDays(1),
+                CheckOut = DateTime.Today.AddDays(2),
+                Guests = selectedRoom.Occupancy,
+                RoomId = selectedRoom.Id,
+                FullName = currentUserName,
+                Email = currentUserEmail
+            };
+            selectedServices = optionalServices.Select(s => new BookingServiceDTO
+            {
+                HotelServiceId = s.Id,
+                HotelService = s,
+                Quantity = 0,
+                UnitPrice = s.Price,
+                TotalPrice = 0
+            }).ToList();
+            StateHasChanged();
+        }
+        catch (InvalidOperationException ex)
+        {
+            statusMessage = $"Booking error: {ex.Message}";
+            isSuccess = false;
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"An unexpected error occurred: {ex.Message}";
+            isSuccess = false;
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}

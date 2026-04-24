@@ -1,0 +1,176 @@
+@page "/admin/bookings"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+
+@using Business.Repository.IRepository
+@using Models
+@inject IBookingRepository BookingRepository
+@inject IJSRuntime JsRuntime
+@inject NavigationManager NavigationManager
+
+<PageTitle>Manage Bookings</PageTitle>
+
+<div class="container-xxl py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3 class="mb-0">Bookings Management</h3>
+        <div>
+            <button class="btn btn-outline-secondary me-2" @onclick="RefreshBookings">
+                <i class="bi bi-arrow-clockwise me-2"></i>Refresh
+            </button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(statusMessage))
+    {
+        <div class="alert @(isSuccess ? "alert-success" : "alert-danger") alert-dismissible fade show" role="alert">
+            @statusMessage
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <div class="card shadow-sm">
+        <div class="card-body p-0">
+            @if (isLoading)
+            {
+                <div class="text-center py-5">
+                    <div class="spinner-border text-primary" role="status"></div>
+                    <p class="mt-2">Loading bookings...</p>
+                </div>
+            }
+            else if (bookings == null || bookings.Count == 0)
+            {
+                <div class="alert alert-info m-4">No bookings found.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light text-dark">
+                            <tr>
+                                <th class="text-dark">Booking ID</th>
+                                <th class="text-dark">User</th>
+                                <th class="text-dark">Room</th>
+                                <th class="text-dark">Check-In</th>
+                                <th class="text-dark">Check-Out</th>
+                                <th class="text-dark">Nights</th>
+                                <th class="text-dark">Guests</th>
+                                <th class="text-dark">Total</th>
+                                <th class="text-dark">Status</th>
+                                <th class="text-dark">Booked</th>
+                                <th class="text-dark" style="width:150px;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var booking in bookings)
+                            {
+                                <tr>
+                                    <td><span class="badge bg-primary">@booking.Id</span></td>
+                                    <td>
+                                        <div>
+                                            <strong>@booking.UserName</strong><br />
+                                            <small class="text-muted">@booking.UserEmail</small>
+                                        </div>
+                                    </td>
+                                    <td>@booking.Room?.Name</td>
+                                    <td>@booking.CheckInDate.ToShortDateString()</td>
+                                    <td>@booking.CheckOutDate.ToShortDateString()</td>
+                                    <td>@booking.NumberOfNights</td>
+                                    <td>@booking.NumberOfGuests</td>
+                                    <td><span class="fw-bold">£@booking.TotalPrice</span></td>
+                                    <td>
+                                        @{
+                                            var statusClass = booking.Status switch
+                                            {
+                                                "Confirmed" => "bg-success",
+                                                "CheckedIn" => "bg-info",
+                                                "CheckedOut" => "bg-secondary",
+                                                "Cancelled" => "bg-danger",
+                                                _ => "bg-warning"
+                                            };
+                                        }
+                                        <span class="badge @statusClass">@booking.Status</span>
+                                    </td>
+                                    <td><small class="text-muted">@booking.BookedOn.ToShortDateString()</small></td>
+                                    <td>
+                                        <button class="btn btn-sm btn-warning me-1" @onclick="@((e) => EditBooking(booking.Id))" title="Edit">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-danger" @onclick="@((e) => DeleteBooking(booking.Id))" title="Cancel">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<BookingDTO> bookings = new();
+    private string? statusMessage;
+    private bool isSuccess;
+    private bool isLoading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshBookings();
+    }
+
+    private async Task RefreshBookings()
+    {
+        isLoading = true;
+        try
+        {
+            var result = await BookingRepository.GetAllBookings();
+            bookings = result.OrderByDescending(b => b.BookedOn).ToList();
+            statusMessage = null;
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Error loading bookings: {ex.Message}";
+            isSuccess = false;
+            bookings = new List<BookingDTO>();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void EditBooking(int bookingId)
+    {
+        NavigationManager.NavigateTo($"/admin/bookings/edit/{bookingId}");
+    }
+
+    private async Task DeleteBooking(int bookingId)
+    {
+        var confirmed = await JsRuntime.InvokeAsync<bool>("confirm", "Are you sure you want to cancel this booking?");
+        if (confirmed)
+        {
+            try
+            {
+                var result = await BookingRepository.DeleteBooking(bookingId);
+                if (result)
+                {
+                    statusMessage = "Booking cancelled successfully.";
+                    isSuccess = true;
+                    await RefreshBookings();
+                }
+                else
+                {
+                    statusMessage = "Failed to cancel booking.";
+                    isSuccess = false;
+                }
+            }
+            catch (Exception ex)
+            {
+                statusMessage = $"Error cancelling booking: {ex.Message}";
+                isSuccess = false;
+            }
+        }
+    }
+}

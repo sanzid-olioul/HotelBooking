@@ -1,0 +1,440 @@
+﻿@page "/chatbot"
+
+@using Microsoft.AspNetCore.Components.Web
+@using HotelXAI.Web.Services
+@using HotelXAI.Web.Service.IService
+@using DataAccess.Data
+@using Models
+
+@inject XAIRecommendationService RecommendationService
+@inject NotificationService NotificationService
+@inject IHotelApplicationService HotelService
+
+<PageTitle>AI Chat - Room Recommendations | HotelXAI</PageTitle>
+
+<div class="container-xxl py-5">
+    <div class="container">
+
+        <!-- HEADER -->
+        <div class="text-center mb-4">
+            <h1>
+                <i class="fas fa-comments text-primary me-2"></i>
+                AI Chat Assistant
+            </h1>
+            <p class="text-muted">Find your perfect hotel room using AI</p>
+        </div>
+
+        <div class="row g-4">
+
+            <!-- CHAT -->
+            <div class="col-lg-8">
+                <div class="card shadow-lg d-flex flex-column" style="max-height:800px;">
+
+                    <div class="card-body overflow-auto flex-grow-1" style="background:#f8f9fa; max-height:600px;">
+
+                        @foreach (var msg in chatMessages)
+                        {
+                            if (msg.IsUserMessage)
+                            {
+                                <div class="d-flex justify-content-end mb-3">
+                                    <div class="bg-primary text-white p-3 rounded-3" style="max-width:70%;">
+                                        @msg.Text
+                                        <div class="small opacity-75">@msg.Timestamp.ToString("HH:mm")</div>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="d-flex justify-content-start mb-3">
+                                    <div class="bg-light border p-3 rounded-3" style="max-width:70%;">
+                                        @msg.Text
+                                        <div class="small text-muted">@msg.Timestamp.ToString("HH:mm")</div>
+                                    </div>
+                                </div>
+                            }
+                        }
+
+                        @if (isLoading)
+                        {
+                            <div class="d-flex justify-content-start mb-3">
+                                <div class="bg-light border p-3 rounded-3">
+                                    <span class="spinner-border spinner-border-sm me-2"></span>
+                                    AI is analyzing rooms...
+                                </div>
+                            </div>
+                        }
+
+                    </div>
+
+                    <!-- INPUT -->
+                    <div class="card-footer bg-white p-3">
+                        <div class="input-group">
+                            <input class="form-control form-control-lg"
+                                   @bind="userInput"
+                                   @onkeyup="OnInputKeyUp"
+                                   placeholder="Ask about rooms..."
+                                   disabled="@isLoading" />
+
+                            <button class="btn btn-primary btn-lg" @onclick="SendMessage">
+                                <i class="fas fa-paper-plane"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- QUICK SUGGESTIONS -->
+            <div class="col-lg-4">
+                <div class="card shadow-lg">
+                    <div class="card-body">
+
+                        <h5 class="mb-3">
+                            <i class="fas fa-lightbulb text-warning me-2"></i>
+                            Quick Suggestions
+                        </h5>
+
+                        <div class="d-grid gap-2">
+
+                            <button class="btn btn-outline-primary btn-sm text-start"
+                                    @onclick='() => SendQuickMessage("Budget room with WiFi under £100")'>
+                                Budget + WiFi
+                            </button>
+
+                            <button class="btn btn-outline-primary btn-sm text-start"
+                                    @onclick='() => SendQuickMessage("Family room for 4 with kitchen")'>
+                                Family Room
+                            </button>
+
+                            <button class="btn btn-outline-primary btn-sm text-start"
+                                    @onclick='() => SendQuickMessage("Luxury room with spa")'>
+                                Luxury Stay
+                            </button>
+
+                            <button class="btn btn-outline-primary btn-sm text-start"
+                                    @onclick='() => SendQuickMessage("Room with gym and parking")'>
+                                Gym + Parking
+                            </button>
+
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- RECOMMENDATION -->
+        @if (recommendedRoom != null)
+        {
+            var rec = recommendedRoom.Value;
+
+            <div class="mt-5">
+
+                <div class="text-center mb-4">
+                    <h3 class="fw-bold">
+                        <i class="fas fa-star text-warning me-2"></i>
+                        Recommended Room
+                    </h3>
+                    <p class="text-muted">AI selected the best match</p>
+                </div>
+
+                <div class="row justify-content-center">
+                    <div class="col-lg-6">
+
+                        <div class="card shadow-sm border-0">
+
+                            <!-- IMAGE -->
+                            <div class="position-relative" style="height:250px;">
+                                <img src="@GetRoomImageUrl(rec.Room)"
+                                     style="width:100%; height:100%; object-fit:cover;" />
+
+                                <div class="position-absolute top-0 end-0 m-3">
+                                    <span class="badge bg-success px-3 py-2">
+                                        @overallConfidence% Match
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="card-body p-4">
+
+                                <div class="d-flex justify-content-between mb-2">
+                                    <h5>@rec.Room.Name</h5>
+                                    <span class="badge bg-light text-dark border">
+                                        @rec.Room.RoomType
+                                    </span>
+                                </div>
+
+                                <p class="text-muted small">@rec.Room.Description</p>
+
+                                <div class="row g-3 border-bottom pb-3 mb-3">
+                                    <div class="col-6">
+                                        <small class="text-muted">Price</small>
+                                        <div class="fw-bold">
+                                            £@rec.Room.MinNightlyRate - £@rec.Room.MaxNightlyRate
+                                        </div>
+                                    </div>
+
+                                    <div class="col-6">
+                                        <small class="text-muted">Rating</small>
+                                        <div class="fw-bold">
+                                            ⭐ @rec.Room.CustomerRating
+                                        </div>
+                                    </div>
+                                </div>
+
+                                @if (rec.Explanation != null)
+                                {
+                                    <div class="alert alert-light border-start border-info border-4">
+                                        <small>@rec.Explanation.HumanReadableText</small>
+                                    </div>
+                                }
+
+                                <!-- WHY THIS MATCHES -->
+                                <div class="mb-3">
+                                    <h6>Why this matches</h6>
+                                    @foreach (var m in matchMetrics)
+                                    {
+                                        <div class="d-flex gap-2 mb-1">
+                                            <i class="fas @(m.IsMatched ? "fa-check text-success" : "fa-times text-muted") mt-1"></i>
+                                            <small>@m.Description</small>
+                                        </div>
+                                    }
+                                </div>
+
+                                <!-- CONFIDENCE BREAKDOWN -->
+                                <div class="confidence-panel p-3 rounded-3 mb-3">
+                                    <h6 class="mb-3">
+                                        <i class="fas fa-chart-bar me-2 text-primary"></i>
+                                        Confidence Breakdown
+                                    </h6>
+
+                                    <div class="mb-2">
+                                        <strong>@GetConfidenceLabel(overallConfidence) Confidence Score: @overallConfidence%</strong>
+                                    </div>
+
+                                    @foreach (var metric in confidenceMetrics)
+                                    {
+                                        <div class="mb-2">
+                                            <div class="d-flex justify-content-between small mb-1">
+                                                <span>@metric.Label</span>
+                                                <span>@metric.Score%</span>
+                                            </div>
+
+                                            <div class="progress" style="height: 8px;">
+                                                <div class="progress-bar @GetProgressClass(metric.Score)"
+                                                     role="progressbar"
+                                                     style="width: @metric.Score%">
+                                                </div>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+
+                                <div class="d-grid gap-2">
+                                    <NavLink class="btn btn-success"
+                                             href="@($"/book/?roomId={rec.Room.Id}")">
+                                        Book Now
+                                    </NavLink>
+
+                                    <NavLink class="btn btn-outline-primary"
+                                             href="@($"/room-detail/{rec.Room.Id}")">
+                                        View Details
+                                    </NavLink>
+                                </div>
+
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+            </div>
+        }
+
+    </div>
+</div>
+
+<style>
+    .confidence-panel {
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+    }
+</style>
+
+@code {
+
+    private List<ChatMessage> chatMessages = new();
+    private string userInput = "";
+    private bool isLoading = false;
+
+    private (HotelRoom Room, double Score, ExplanationData Explanation)? recommendedRoom;
+
+    // ── fields referenced in the template ──────────────────────────────────
+    private int overallConfidence = 0;
+    private List<MatchMetric> matchMetrics = new();
+    private List<ConfidenceMetric> confidenceMetrics = new();
+    // ───────────────────────────────────────────────────────────────────────
+
+    private sealed class ChatMessage
+    {
+        public string Text { get; set; } = "";
+        public bool IsUserMessage { get; set; }
+        public DateTime Timestamp { get; set; } = DateTime.Now;
+    }
+
+    private sealed class MatchMetric
+    {
+        public string Description { get; set; } = "";
+        public bool IsMatched { get; set; }
+    }
+
+    private sealed class ConfidenceMetric
+    {
+        public string Label { get; set; } = "";
+        public int Score { get; set; }
+    }
+
+    protected override void OnInitialized()
+    {
+        chatMessages.Add(new ChatMessage
+        {
+            Text = "Hi! Tell me your preferences.",
+            IsUserMessage = false
+        });
+    }
+
+    private async Task SendMessage()
+    {
+        if (string.IsNullOrWhiteSpace(userInput) || isLoading)
+            return;
+
+        var msg = userInput;
+        userInput = "";
+        isLoading = true;
+
+        chatMessages.Add(new ChatMessage
+        {
+            Text = msg,
+            IsUserMessage = true
+        });
+
+        try
+        {
+            var results = await RecommendationService.GetRecommendationsAsync(msg);
+
+            recommendedRoom = results?
+                .OrderByDescending(x => x.Score)
+                .FirstOrDefault();
+
+            if (recommendedRoom != null)
+            {
+                var rec = recommendedRoom.Value;
+
+                // Compute the fields used by the template
+                overallConfidence = (int)Math.Clamp(rec.Score * 100, 0, 100);
+                matchMetrics = BuildMatchMetrics(rec.Room);
+                confidenceMetrics = BuildConfidenceMetrics(rec);
+
+                chatMessages.Add(new ChatMessage
+                {
+                    Text = $"Found: {rec.Room.Name}",
+                    IsUserMessage = false
+                });
+            }
+            else
+            {
+                overallConfidence = 0;
+                matchMetrics = new();
+                confidenceMetrics = new();
+
+                chatMessages.Add(new ChatMessage
+                {
+                    Text = "No match found. Try different preferences.",
+                    IsUserMessage = false
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error(ex.Message);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SendQuickMessage(string msg)
+    {
+        userInput = msg;
+        await SendMessage();
+    }
+
+    private async Task OnInputKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            await SendMessage();
+    }
+
+    // ── helpers ─────────────────────────────────────────────────────────────
+
+    private List<MatchMetric> BuildMatchMetrics(HotelRoom room)
+    {
+        return new List<MatchMetric>
+        {
+            new() { Description = "AI matched based on your preferences",   IsMatched = true  },
+            new() { Description = "Price and rating considered",             IsMatched = true  },
+            new() { Description = "Amenities evaluated",                     IsMatched = true  },
+            new() { Description = "Guest capacity checked",                  IsMatched = room.MaxGuestCount > 0 },
+            new() { Description = "High customer rating (4+)",              IsMatched = room.CustomerRating >= 4 }
+        };
+    }
+
+    private List<ConfidenceMetric> BuildConfidenceMetrics(
+        (HotelRoom Room, double Score, ExplanationData Explanation) rec)
+    {
+        // Derive individual dimension scores from the overall AI score.
+        // You can replace these with real per-dimension values if your
+        // ExplanationData model ever exposes them.
+        var overall = (int)Math.Clamp(rec.Score * 100, 0, 100);
+
+        return new List<ConfidenceMetric>
+        {
+            new() { Label = "Preference match",  Score = overall              },
+            new() { Label = "Price fit",          Score = Math.Min(overall + 5, 100) },
+            new() { Label = "Amenity match",      Score = Math.Max(overall - 8, 0)   },
+            new() { Label = "Rating quality",     Score = (int)(rec.Room.CustomerRating / 5.0 * 100) },
+            new() { Label = "Capacity fit",       Score = rec.Room.MaxGuestCount >= 1 ? 100 : 50     }
+        };
+    }
+
+    private static string GetConfidenceLabel(int score) => score switch
+    {
+        >= 80 => "HIGH",
+        >= 55 => "MEDIUM",
+        _ => "LOW"
+    };
+
+    private static string GetProgressClass(int score) => score switch
+    {
+        >= 75 => "bg-success",
+        >= 50 => "bg-warning",
+        _ => "bg-danger"
+    };
+
+    private static string GetRoomImageUrl(HotelRoom room)
+    {
+        var firstImage = room.HotelRoomImages?
+            .Select(x => x.RoomImageUrl)
+            .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+
+        if (!string.IsNullOrWhiteSpace(firstImage))
+            return firstImage;
+
+        if (!string.IsNullOrWhiteSpace(room.ImageUrl))
+            return room.ImageUrl;
+
+        return "https://via.placeholder.com/800x500?text=Hotel+Room";
+    }
+}

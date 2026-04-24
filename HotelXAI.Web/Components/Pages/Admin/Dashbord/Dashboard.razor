@@ -1,0 +1,249 @@
+﻿@page "/admin/dashboard"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@using Business.Repository.IRepository
+@using Models
+
+@inject IHotelRoomRepository HotelRoomRepository
+@inject IHotelAmenityRepository HotelAmenityRepository
+@inject ITestimonialRepository TestimonialRepository
+@inject INewsletterSubscriptionRepository NewsletterSubscriptionRepository
+@inject IBookingRepository BookingRepository
+
+<PageTitle>Admin Dashboard</PageTitle>
+
+<div class="container-xxl py-4">
+	<div class="d-flex justify-content-between align-items-center mb-4">
+		<h2 class="mb-0">Admin Dashboard</h2>
+	</div>
+
+	@if (isLoading)
+	{
+		<div class="text-center py-5">
+			<div class="spinner-border text-primary" role="status"></div>
+			<p class="mt-2">Loading dashboard data...</p>
+		</div>
+	}
+	else
+	{
+		<div class="row g-3 mb-4">
+			<div class="col-md-3">
+				<div class="card shadow-sm h-100">
+					<div class="card-body">
+						<h6 class="text-muted">Total Rooms</h6>
+						<h3 class="mb-0">@totalRooms</h3>
+					</div>
+				</div>
+			</div>
+			<div class="col-md-3">
+				<div class="card shadow-sm h-100">
+					<div class="card-body">
+						<h6 class="text-muted">Available Rooms</h6>
+						<h3 class="mb-0 text-success">@availableRooms</h3>
+					</div>
+				</div>
+			</div>
+			<div class="col-md-3">
+				<div class="card shadow-sm h-100">
+					<div class="card-body">
+						<h6 class="text-muted">Amenities</h6>
+						<h3 class="mb-0">@totalAmenities</h3>
+					</div>
+				</div>
+			</div>
+			<div class="col-md-3">
+				<div class="card shadow-sm h-100">
+					<div class="card-body">
+						<h6 class="text-muted">Active Testimonials</h6>
+						<h3 class="mb-0">@activeTestimonials</h3>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div class="row g-3">
+			<div class="col-lg-6">
+				<div class="card shadow-sm h-100">
+					<div class="card-header bg-white">
+						<h5 class="mb-0">Top Room Types</h5>
+					</div>
+					<div class="card-body">
+						@if (roomTypeCounts.Any())
+						{
+							<ul class="list-group list-group-flush">
+								@foreach (var item in roomTypeCounts)
+								{
+									<li class="list-group-item d-flex justify-content-between align-items-center">
+										@item.Key
+										<span class="badge bg-primary rounded-pill">@item.Value</span>
+									</li>
+								}
+							</ul>
+						}
+						else
+						{
+							<p class="text-muted mb-0">No room data found.</p>
+						}
+					</div>
+				</div>
+			</div>
+			<div class="col-lg-6">
+				<div class="card shadow-sm h-100">
+					<div class="card-header bg-white">
+						<h5 class="mb-0">Newsletter</h5>
+					</div>
+					<div class="card-body">
+						<p class="mb-2"><strong>Total subscriptions:</strong> @totalSubscriptions</p>
+						<p class="mb-0"><strong>Active subscriptions:</strong> @activeSubscriptions</p>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div class="row g-3 mt-2">
+			<div class="col-12">
+				<div class="card shadow-sm">
+					<div class="card-header bg-white">
+						<div class="d-flex justify-content-between align-items-center">
+							<h5 class="mb-0">Monthly Occupancy Report</h5>
+							<div class="d-flex gap-2">
+								<input type="month" class="form-control" style="width: 150px;" @onchange="@((ChangeEventArgs e) => OnMonthChanged(e.Value?.ToString() ?? ""))" />
+							</div>
+						</div>
+					</div>
+					<div class="card-body p-0">
+						@if (occupancyData == null || occupancyData.Count == 0)
+						{
+							<p class="text-muted m-3">No occupancy data available for the selected month.</p>
+						}
+						else
+						{
+							<div class="table-responsive">
+								<table class="table table-hover align-middle mb-0">
+									<thead class="table-light">
+										<tr>
+											<th>Room Name</th>
+											<th>Total Bookings</th>
+											<th>Days Occupied</th>
+											<th>Occupancy %</th>
+											<th>Total Revenue</th>
+										</tr>
+									</thead>
+									<tbody>
+										@foreach (var occupancy in occupancyData.Values)
+										{
+											<tr>
+												<td><strong>@occupancy.RoomName</strong></td>
+												<td>@occupancy.TotalBookings</td>
+												<td>@occupancy.TotalDaysOccupied</td>
+												<td>
+													<div class="progress" style="height: 20px;">
+														<div class="progress-bar @GetOccupancyColor(occupancy.OccupancyPercentage)" style="width: @occupancy.OccupancyPercentage%">
+															@occupancy.OccupancyPercentage.ToString("F1")%
+														</div>
+													</div>
+												</td>
+												<td><span class="fw-bold text-success">£@occupancy.TotalRevenue</span></td>
+											</tr>
+										}
+									</tbody>
+									<tfoot class="table-light">
+										<tr>
+											<td colspan="1"><strong>Total</strong></td>
+											<td><strong>@occupancyData.Values.Sum(x => x.TotalBookings)</strong></td>
+											<td><strong>@occupancyData.Values.Sum(x => x.TotalDaysOccupied)</strong></td>
+											<td><strong>@(occupancyData.Values.Average(x => x.OccupancyPercentage).ToString("F1"))%</strong></td>
+											<td><strong class="text-success">£@occupancyData.Values.Sum(x => x.TotalRevenue)</strong></td>
+										</tr>
+									</tfoot>
+								</table>
+							</div>
+						}
+					</div>
+				</div>
+			</div>
+		</div>
+	}
+</div>
+
+@code {
+	private bool isLoading = true;
+	private int totalRooms;
+	private int availableRooms;
+	private int totalAmenities;
+	private int activeTestimonials;
+	private int totalSubscriptions;
+	private int activeSubscriptions;
+	private Dictionary<string, int> roomTypeCounts = new();
+
+	private string selectedMonth = DateTime.Now.ToString("yyyy-MM");
+	private Dictionary<int, MonthlyOccupancySummary>? occupancyData;
+
+	protected override async Task OnInitializedAsync()
+	{
+		isLoading = true;
+		try
+		{
+			var rooms = (await HotelRoomRepository.GetAllHotelRooms()).ToList();
+			var amenities = (await HotelAmenityRepository.GetAllHotelAmenities()).ToList();
+			var testimonials = (await TestimonialRepository.GetActiveTestimonials()).ToList();
+			var subscriptions = (await NewsletterSubscriptionRepository.GetAllSubscriptions()).ToList();
+
+			totalRooms = rooms.Count;
+			availableRooms = rooms.Count(x => x.IsAvailable);
+			totalAmenities = amenities.Count(x => x.IsAvailable);
+			activeTestimonials = testimonials.Count;
+			totalSubscriptions = subscriptions.Count;
+			activeSubscriptions = subscriptions.Count(x => x.IsActive);
+
+			roomTypeCounts = rooms
+				.GroupBy(x => x.RoomType)
+				.OrderByDescending(g => g.Count())
+				.Take(5)
+				.ToDictionary(g => g.Key, g => g.Count());
+
+			// Load initial occupancy data
+			await LoadOccupancyReport();
+		}
+		finally
+		{
+			isLoading = false;
+		}
+	}
+
+	private async Task LoadOccupancyReport()
+	{
+		try
+		{
+			if (DateTime.TryParse($"{selectedMonth}-01", out var date))
+			{
+				occupancyData = await BookingRepository.GetAllRoomsMonthlyOccupancy(date.Year, date.Month);
+			}
+		}
+		catch
+		{
+			occupancyData = new Dictionary<int, MonthlyOccupancySummary>();
+		}
+	}
+
+	private string GetOccupancyColor(double percentage)
+	{
+		if (percentage >= 80)
+			return "bg-success";
+		else if (percentage >= 60)
+			return "bg-info";
+		else if (percentage >= 40)
+			return "bg-warning";
+		else
+			return "bg-danger";
+	}
+
+	private async Task OnMonthChanged(string newMonth)
+	{
+		if (!string.IsNullOrWhiteSpace(newMonth))
+		{
+			selectedMonth = newMonth;
+			await LoadOccupancyReport();
+		}
+	}
+}

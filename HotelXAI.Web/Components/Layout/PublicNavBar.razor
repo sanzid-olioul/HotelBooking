@@ -1,0 +1,52 @@
+@using Microsoft.AspNetCore.Components.Authorization
+
+<nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm sticky-top">
+    <div class="container-xxl">
+        <!-- Brand -->
+        <NavLink href="/" class="navbar-brand">
+            <h5 class="m-0 text-primary fw-bold">
+                <i class="fas fa-hotel me-2"></i>HotelXAI
+            </h5>
+        </NavLink>
+
+        <!-- Toggle Button -->
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <!-- Navigation Items -->
+        <div class="collapse navbar-collapse" id="navbarNav">
+            <ul class="navbar-nav ms-auto">
+                <li class="nav-item">
+                    <NavLink href="/rooms" class="nav-link" Match="NavLinkMatch.Prefix">
+                        <i class="fas fa-door-open me-1"></i> Rooms
+                    </NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink href="/xai-search" class="nav-link" Match="NavLinkMatch.Prefix">
+                        <i class="fas fa-brain me-1"></i> AI Search
+                    </NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink href="/xai-blackbox-search" class="nav-link" Match="NavLinkMatch.Prefix">
+                        <i class="fas fa-brain me-1"></i> BlackBox AI Search
+                    </NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink href="/contact" class="nav-link" Match="NavLinkMatch.Prefix">
+                        <i class="fas fa-envelope me-1"></i> Contact
+                    </NavLink>
+                </li>
+            </ul>
+
+            <!-- Auth Display -->
+            <div class="ms-3">
+                <LoginDisplay />
+            </div>
+        </div>
+    </div>
+</nav>
+
+@code {
+
+}

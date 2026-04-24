@@ -1,0 +1,70 @@
+@implements IAsyncDisposable
+@inject DialogService DialogService
+
+@if (IsVisible)
+{
+    <div class="modal d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1" role="dialog">
+        <div class="modal-dialog @DialogOptions?.CssClass" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">@DialogOptions?.Title</h5>
+                    <button type="button" class="btn-close" @onclick="OnCancel" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    @DialogOptions?.Message
+                </div>
+                <div class="modal-footer">
+                    @if (DialogOptions?.ShowCancelButton ?? false)
+                    {
+                        <button type="button" class="btn btn-secondary" @onclick="OnCancel">
+                            @DialogOptions?.CancelButtonText
+                        </button>
+                    }
+                    <button type="button" class="btn btn-primary" @onclick="OnConfirm">
+                        @DialogOptions?.ConfirmButtonText
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool IsVisible;
+    private DialogService.DialogOptions? DialogOptions;
+
+    protected override void OnInitialized()
+    {
+        DialogService.OnDialogShown += OnDialogShown;
+        DialogService.OnDialogClosed += OnDialogClosed;
+    }
+
+    private void OnDialogShown()
+    {
+        DialogOptions = DialogService.GetCurrentDialog();
+        IsVisible = DialogOptions != null;
+        StateHasChanged();
+    }
+
+    private void OnDialogClosed()
+    {
+        IsVisible = false;
+        StateHasChanged();
+    }
+
+    private void OnConfirm()
+    {
+        DialogService.HandleDialogResult(DialogService.DialogResult.Confirm);
+    }
+
+    private void OnCancel()
+    {
+        DialogService.HandleDialogResult(DialogService.DialogResult.Cancel);
+    }
+
+    async ValueTask IAsyncDisposable.DisposeAsync()
+    {
+        DialogService.OnDialogShown -= OnDialogShown;
+        DialogService.OnDialogClosed -= OnDialogClosed;
+    }
+}

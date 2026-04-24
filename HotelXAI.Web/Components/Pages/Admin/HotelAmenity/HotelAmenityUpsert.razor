@@ -1,0 +1,110 @@
+﻿@page "/hotel-amenity/create"
+@page "/hotel-amenity/edit/{Id:int}"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+
+@using Models
+@using Business.Repository.IRepository
+@using HotelXAI.Web.Helper
+@inject IHotelAmenityRepository HotelAmenityRepository
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JsRuntime
+
+<div class="row mt-2 mb-5">
+    <div class="col-12">
+        <h3 class="card-title text-info mb-3">@Title Hotel Amenity</h3>
+    </div>
+
+    <div class="col-md-12">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <EditForm Model="HotelAmenityModel" OnValidSubmit="HandleAmenityUpsert" FormName="HotelAmenityUpsertForm">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary />
+
+                    <div class="form-group mb-3">
+                        <label class="form-label">Amenity Name</label>
+                        <InputText @bind-Value="HotelAmenityModel.Name" class="form-control" />
+                        <ValidationMessage For="@(() => HotelAmenityModel.Name)" />
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label class="form-label">Icon CSS Class</label>
+                        <InputText @bind-Value="HotelAmenityModel.IconName" class="form-control" placeholder="Example: fa fa-wifi" />
+                        <ValidationMessage For="@(() => HotelAmenityModel.IconName)" />
+                        <div class="mt-2">
+                            <span class="me-2">Preview:</span>
+                            <i class="@HotelAmenityModel.IconName"></i>
+                        </div>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label class="form-label">Description</label>
+                        <InputTextArea @bind-Value="HotelAmenityModel.Description" class="form-control" rows="4" />
+                        <ValidationMessage For="@(() => HotelAmenityModel.Description)" />
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <InputCheckbox @bind-Value="HotelAmenityModel.IsAvailable" class="form-check-input" />
+                        <label class="form-check-label ms-2">Is Available</label>
+                    </div>
+
+                    <div class="form-group mt-4">
+                        <button type="submit" class="btn btn-primary me-2">@Title Amenity</button>
+                        <NavLink href="/hotel-amenity" class="btn btn-secondary">Back to List</NavLink>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    private HotelAmenityDTO HotelAmenityModel { get; set; } = new();
+    private string Title { get; set; } = "Create";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id.HasValue && Id.Value > 0)
+        {
+            Title = "Update";
+            HotelAmenityModel = await HotelAmenityRepository.GetHotelAmenity(Id.Value);
+        }
+        else
+        {
+            Title = "Create";
+            HotelAmenityModel = new HotelAmenityDTO();
+        }
+
+        HotelAmenityModel.IconName = string.IsNullOrWhiteSpace(HotelAmenityModel.IconName)
+            ? "fa fa-star"
+            : HotelAmenityModel.IconName;
+    }
+
+    private async Task HandleAmenityUpsert()
+    {
+        var isNameUnique = await HotelAmenityRepository.IsAmenityNameUnique(HotelAmenityModel.Name, HotelAmenityModel.Id);
+
+        if (!isNameUnique)
+        {
+            await JsRuntime.ToastrError("Amenity name already exists.");
+            return;
+        }
+
+        if (HotelAmenityModel.Id > 0)
+        {
+            await HotelAmenityRepository.UpdateHotelAmenity(HotelAmenityModel.Id, HotelAmenityModel);
+            await JsRuntime.ToastrSuccess("Amenity updated successfully.");
+        }
+        else
+        {
+            await HotelAmenityRepository.CreateHotelAmenity(HotelAmenityModel);
+            await JsRuntime.ToastrSuccess("Amenity created successfully.");
+        }
+
+        NavigationManager.NavigateTo("/hotel-amenity");
+    }
+}

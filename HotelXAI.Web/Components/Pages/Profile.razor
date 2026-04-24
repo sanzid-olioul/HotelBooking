@@ -1,0 +1,308 @@
+﻿@page "/profile"
+@inject HotelXAI.Web.Service.IService.IProfileService ProfileService
+@inject NavigationManager Navigation
+
+<div class="container py-4">
+	<div class="row mb-4">
+		<div class="col-12 col-md-8 mx-auto">
+			<div class="card shadow-sm border-0">
+				<div class="card-body">
+					<h2 class="card-title mb-2">My Profile</h2>
+					<p class="text-muted mb-0">View your bookings and reviews.</p>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="row">
+		<div class="col-12 col-md-8 mx-auto">
+			<div class="card mb-4 shadow-sm border-0">
+				<div class="card-header bg-white border-bottom-0">
+					<h4 class="mb-0">My Bookings & Reviews</h4>
+				</div>
+				<div class="card-body">
+					@if (isLoading)
+					{
+						<div class="text-center py-4">
+							<div class="spinner-border text-primary" role="status"></div>
+						</div>
+					}
+					else if (!string.IsNullOrWhiteSpace(loadError))
+					{
+						<div class="alert alert-danger">@loadError</div>
+					}
+					else if (Bookings.Count == 0)
+					{
+						<div class="alert alert-info">You have no bookings yet.</div>
+					}
+					else
+					{
+						<div class="table-responsive">
+							<table class="table table-hover align-middle">
+								<thead>
+									<tr>
+										<th>Room</th>
+										<th>Check-In</th>
+										<th>Check-Out</th>
+										<th>Guests</th>
+										<th>Status</th>
+										<th>Total</th>
+										<th>Review</th>
+									</tr>
+								</thead>
+								<tbody>
+									@foreach (var booking in Bookings)
+									{
+										var review = GetReviewByBooking(booking.Id);
+										<tr>
+											<td>
+												<span class="fw-semibold">@booking.Room?.Name</span><br />
+												<small class="text-muted">Room #@booking.Room?.RoomNumber</small>
+											</td>
+											<td>@booking.CheckInDate.ToString("yyyy-MM-dd")</td>
+											<td>@booking.CheckOutDate.ToString("yyyy-MM-dd")</td>
+											<td>@booking.NumberOfGuests</td>
+											<td>
+												<span class="badge bg-@GetStatusColor(booking.Status)">@booking.Status</span>
+											</td>
+											<td><span class="fw-semibold">@booking.TotalPrice.ToString("C")</span></td>
+											<td>
+												<details class="mb-2">
+													<summary class="text-primary">@GetReviewSummary(review)</summary>
+													@if (review is null)
+													{
+														<div class="text-muted small mt-2">No review submitted for this booking yet.</div>
+													}
+													else
+													{
+														<div class="small mt-2">
+															<div><strong>Rating:</strong> @GetStars(review.Rating) (@review.Rating/5)</div>
+															<div><strong>Date:</strong> @review.ReviewedOn.ToString("yyyy-MM-dd")</div>
+															@if (!string.IsNullOrWhiteSpace(review.Comment))
+															{
+																<div><strong>Message:</strong> @review.Comment</div>
+															}
+														</div>
+													}
+												</details>
+												<button class="btn btn-sm btn-outline-primary" @onclick="() => OpenReviewModal(booking)">
+													@(review is null ? "Add Review" : "Edit Review")
+												</button>
+											</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					}
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+
+@if (showReviewModal)
+{
+	<div class="modal fade show d-block" tabindex="-1" role="dialog">
+		<div class="modal-dialog" role="document">
+			<div class="modal-content">
+				<div class="modal-header">
+					<h5 class="modal-title">Review Booking @currentReviewBookingLabel</h5>
+					<button type="button" class="btn-close" aria-label="Close" @onclick="CloseReviewModal"></button>
+				</div>
+				<div class="modal-body">
+					@if (!string.IsNullOrWhiteSpace(reviewFormError))
+					{
+						<div class="alert alert-danger py-2">@reviewFormError</div>
+					}
+
+					<div class="mb-3">
+						<label class="form-label">Star Rating</label>
+						<div class="star-rating" role="radiogroup" aria-label="Select star rating from 1 to 5">
+							@for (int i = 1; i <= 5; i++)
+							{
+								var starValue = i;
+								var inputId = $"review-star-{starValue}";
+
+								<input type="radio"
+									   class="btn-check"
+									   name="reviewRating"
+									   id="@inputId"
+									   value="@starValue"
+									   checked="@(reviewRating == starValue)"
+									   @onchange="() => reviewRating = starValue" />
+
+								<label class="btn btn-sm me-1 px-2 @(reviewRating >= starValue ? "btn-warning" : "btn-outline-secondary")"
+									   for="@inputId"
+									   title="@($"{starValue} star{(starValue > 1 ? "s" : string.Empty)}")">
+									★
+								</label>
+							}
+						</div>
+					</div>
+
+					<div class="mb-1">
+						<label class="form-label" for="reviewComment">Review Message</label>
+						<textarea id="reviewComment" class="form-control" rows="4" maxlength="1000" @bind="reviewComment"></textarea>
+					</div>
+				</div>
+				<div class="modal-footer">
+					<button type="button" class="btn btn-light" @onclick="CloseReviewModal" disabled="@isSavingReview">Cancel</button>
+					<button type="button" class="btn btn-primary" @onclick="SaveReviewAsync" disabled="@isSavingReview">
+						@(isSavingReview ? "Saving..." : "Save Review")
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+	<div class="modal-backdrop fade show"></div>
+}
+
+@code {
+	private List<Models.BookingDTO> Bookings = new();
+	private Dictionary<int, Models.ReviewRatingDTO> ReviewsByBooking = new();
+	private bool isLoading = true;
+	private string? loadError;
+
+	private bool showReviewModal;
+	private bool isSavingReview;
+	private int currentReviewBookingId;
+	private string currentReviewBookingLabel = string.Empty;
+	private int reviewRating = 5;
+	private string reviewComment = string.Empty;
+	private string? reviewFormError;
+
+	protected override async Task OnInitializedAsync()
+	{
+		await LoadProfileDataAsync();
+	}
+
+	private async Task LoadProfileDataAsync()
+	{
+		isLoading = true;
+		loadError = null;
+
+		try
+		{
+			Bookings = await ProfileService.GetUserBookingsAsync();
+		}
+		catch
+		{
+			Bookings = new List<Models.BookingDTO>();
+			loadError = "We could not load your bookings right now. Please try again.";
+		}
+
+		try
+		{
+			var reviews = await ProfileService.GetUserReviewsAsync();
+			BuildReviewLookup(reviews);
+		}
+		catch
+		{
+			ReviewsByBooking = new Dictionary<int, Models.ReviewRatingDTO>();
+			if (string.IsNullOrWhiteSpace(loadError))
+			{
+				loadError = "We could not load your reviews right now. Please try again.";
+			}
+		}
+		finally
+		{
+			isLoading = false;
+		}
+	}
+
+	private string GetStatusColor(string status)
+	{
+		return status switch
+		{
+			"Confirmed" => "success",
+			"CheckedIn" => "primary",
+			"CheckedOut" => "info",
+			"Pending" => "warning",
+			"Cancelled" => "danger",
+			_ => "secondary"
+		};
+	}
+
+	private void BuildReviewLookup(List<Models.ReviewRatingDTO> reviews)
+	{
+		ReviewsByBooking = reviews
+			.Where(r => r.BookingId.HasValue)
+			.GroupBy(r => r.BookingId!.Value)
+			.ToDictionary(
+				g => g.Key,
+				g => g.OrderByDescending(x => x.ReviewedOn).First());
+	}
+
+	private Models.ReviewRatingDTO? GetReviewByBooking(int bookingId)
+	{
+		return ReviewsByBooking.TryGetValue(bookingId, out var review) ? review : null;
+	}
+
+	private string GetReviewSummary(Models.ReviewRatingDTO? review)
+	{
+		return review is null ? "No review" : $"{GetStars(review.Rating)} ({review.Rating}/5)";
+	}
+
+	private static string GetStars(int rating)
+	{
+		rating = Math.Clamp(rating, 0, 5);
+		return new string('★', rating) + new string('☆', 5 - rating);
+	}
+
+	private void OpenReviewModal(Models.BookingDTO booking)
+	{
+		var existingReview = GetReviewByBooking(booking.Id);
+
+		currentReviewBookingId = booking.Id;
+		currentReviewBookingLabel = string.IsNullOrWhiteSpace(booking.Room?.RoomNumber)
+			? $"#{booking.Id}"
+			: $"for Room #{booking.Room.RoomNumber}";
+
+		reviewRating = existingReview?.Rating ?? 5;
+		reviewComment = existingReview?.Comment ?? string.Empty;
+		reviewFormError = null;
+		showReviewModal = true;
+	}
+
+	private void CloseReviewModal()
+	{
+		if (isSavingReview)
+		{
+			return;
+		}
+
+		showReviewModal = false;
+		reviewFormError = null;
+	}
+
+	private async Task SaveReviewAsync()
+	{
+		reviewFormError = null;
+
+		if (currentReviewBookingId <= 0)
+		{
+			reviewFormError = "Invalid booking selected.";
+			return;
+		}
+
+		if (reviewRating < 1 || reviewRating > 5)
+		{
+			reviewFormError = "Please choose a star rating from 1 to 5.";
+			return;
+		}
+
+		isSavingReview = true;
+		var saved = await ProfileService.SaveBookingReviewAsync(currentReviewBookingId, reviewRating, reviewComment);
+		isSavingReview = false;
+
+		if (saved is null)
+		{
+			reviewFormError = "Unable to save review for this booking.";
+			return;
+		}
+
+		ReviewsByBooking[currentReviewBookingId] = saved;
+		showReviewModal = false;
+	}
+}

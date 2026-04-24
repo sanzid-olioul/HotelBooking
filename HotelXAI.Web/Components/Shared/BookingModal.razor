@@ -1,0 +1,282 @@
+@using System.ComponentModel.DataAnnotations
+@using Business.Repository.IRepository
+@using Models
+
+<div class="modal fade" id="bookingModal" tabindex="-1" role="dialog" aria-labelledby="bookingModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-gradient-primary text-white border-0">
+                <h5 class="modal-title fw-bold" id="bookingModalTitle">
+                    <i class="fas fa-calendar-check me-2"></i>Complete Your Booking
+                </h5>
+                <button type="button" class="btn-close btn-close-white" @onclick="OnCloseModal" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4" style="max-height: 80vh; overflow-y: auto;">
+                @if (RoomData == null)
+                {
+                    <div class="text-center">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    @if (!string.IsNullOrEmpty(statusMessage))
+                    {
+                        <div class="alert @(isSuccess ? "alert-success" : "alert-danger") alert-dismissible fade show" role="alert">
+                            @statusMessage
+                            <button type="button" class="btn-close" @onclick="() => statusMessage = null"></button>
+                        </div>
+                    }
+
+                    <div class="row g-3">
+                        <!-- Room Summary -->
+                        <div class="col-md-6">
+                            <div class="card bg-light h-100 border-0">
+                                <div class="card-body text-center">
+                                    @if (RoomData.ImageUrls?.Any() == true)
+                                    {
+                                        <img src="@RoomData.ImageUrls.First()" class="img-fluid rounded-3 mb-3" alt="@RoomData.Name" style="max-height: 250px; object-fit: cover;" />
+                                    }
+                                    else if (!string.IsNullOrEmpty(RoomData.ImageUrl))
+                                    {
+                                        <img src="@RoomData.ImageUrl" class="img-fluid rounded-3 mb-3" alt="@RoomData.Name" style="max-height: 250px; object-fit: cover;" />
+                                    }
+                                    <h5 class="card-title fw-bold">@RoomData.Name</h5>
+                                    <div class="mb-3">
+                                        <p class="display-6 text-primary fw-bold mb-0">£@RoomData.MinNightlyRate - £@RoomData.MaxNightlyRate</p>
+                                        <small class="text-muted">per night</small>
+                                    </div>
+                                    <div class="row text-center">
+                                        <div class="col-6 border-end">
+                                            <small class="text-muted">Max Guests</small>
+                                            <p class="mb-0"><i class="fas fa-users text-primary"></i> @RoomData.MaxGuestCount</p>
+                                        </div>
+                                        <div class="col-6">
+                                            <small class="text-muted">Category</small>
+                                            <p class="mb-0"><strong>@RoomData.RoomCategory</strong></p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Booking Form -->
+                        <div class="col-md-6">
+                            <EditForm Model="booking" OnValidSubmit="SubmitAsync">
+                                <DataAnnotationsValidator />
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold d-flex align-items-center">
+                                        <i class="fas fa-calendar-alt text-primary me-2"></i>
+                                        Check-In <span class="text-danger ms-1">*</span>
+                                    </label>
+                                    <InputDate @bind-Value="booking.CheckInDate" class="form-control form-control-lg" />
+                                    <ValidationMessage For="() => booking.CheckInDate" />
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold d-flex align-items-center">
+                                        <i class="fas fa-sign-out-alt text-danger me-2"></i>
+                                        Check-Out <span class="text-danger ms-1">*</span>
+                                    </label>
+                                    <InputDate @bind-Value="booking.CheckOutDate" class="form-control form-control-lg" />
+                                    <ValidationMessage For="() => booking.CheckOutDate" />
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold d-flex align-items-center">
+                                        <i class="fas fa-users text-primary me-2"></i>
+                                        Guests <span class="text-danger ms-1">*</span>
+                                    </label>
+                                    <InputNumber @bind-Value="booking.NumberOfGuests" class="form-control form-control-lg" min="1" max="@RoomData.MaxGuestCount" />
+                                    <ValidationMessage For="() => booking.NumberOfGuests" />
+                                </div>
+
+                                <hr />
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold d-flex align-items-center">
+                                        <i class="fas fa-user text-primary me-2"></i>
+                                        Full Name <span class="text-danger ms-1">*</span>
+                                    </label>
+                                    <InputText @bind-Value="booking.GuestName" class="form-control form-control-lg" placeholder="Your full name" />
+                                    <ValidationMessage For="() => booking.GuestName" />
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold d-flex align-items-center">
+                                        <i class="fas fa-envelope text-primary me-2"></i>
+                                        Email <span class="text-danger ms-1">*</span>
+                                    </label>
+                                    <InputText @bind-Value="booking.GuestEmail" class="form-control form-control-lg" placeholder="your@email.com" type="email" />
+                                    <ValidationMessage For="() => booking.GuestEmail" />
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold d-flex align-items-center">
+                                        <i class="fas fa-sticky-note text-primary me-2"></i>
+                                        Special Requests
+                                    </label>
+                                    <InputTextArea @bind-Value="booking.SpecialRequests" class="form-control" rows="2" placeholder="Any special requests?" />
+                                </div>
+
+                                <!-- Price Calculation -->
+                                @if (booking.CheckOutDate > booking.CheckInDate)
+                                {
+                                    var nights = (int)(booking.CheckOutDate - booking.CheckInDate).TotalDays;
+                                    var total = RoomData.MinNightlyRate * nights;
+                                    <div class="card bg-gradient-primary text-white border-0 mb-3">
+                                        <div class="card-body">
+                                            <div class="d-flex justify-content-between mb-2">
+                                                <span><i class="fas fa-moon me-1"></i>@nights night@(nights != 1 ? "s" : "") × £@RoomData.MinNightlyRate</span>
+                                                <span>£@(RoomData.MinNightlyRate * nights)</span>
+                                            </div>
+                                            <hr class="bg-white my-2" />
+                                            <div class="d-flex justify-content-between fw-bold">
+                                                <span class="fs-5">Total Price:</span>
+                                                <span class="fs-4">£@total</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+
+                                <div class="d-grid gap-2">
+                                    <button type="submit" class="btn btn-success btn-lg fw-bold" disabled="@(isSubmitting || !CanSubmit())">
+                                        @if (isSubmitting)
+                                        {
+                                            <span class="spinner-border spinner-border-sm me-2"></span>
+                                            <span>Processing...</span>
+                                        }
+                                        else
+                                        {
+                                            <i class="fas fa-check me-2"></i>
+                                            <span>Confirm Booking</span>
+                                        }
+                                    </button>
+                                </div>
+                            </EditForm>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public HotelRoomDTO? RoomData { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    [Inject]
+    private IBookingRepository BookingRepository { get; set; } = null!;
+
+    private BookingFormModel booking = new();
+    private string? statusMessage;
+    private bool isSuccess;
+    private bool isSubmitting;
+
+    protected override void OnInitialized()
+    {
+        if (RoomData != null)
+        {
+            booking.HotelRoomId = RoomData.Id;
+            booking.CheckInDate = DateTime.Today.AddDays(1);
+            booking.CheckOutDate = DateTime.Today.AddDays(2);
+            booking.NumberOfGuests = 1;
+        }
+    }
+
+    private bool CanSubmit()
+    {
+        return !string.IsNullOrWhiteSpace(booking.GuestName) &&
+               !string.IsNullOrWhiteSpace(booking.GuestEmail) &&
+               booking.CheckInDate > DateTime.Today &&
+               booking.CheckOutDate > booking.CheckInDate &&
+               booking.NumberOfGuests > 0 &&
+               booking.NumberOfGuests <= (RoomData?.MaxGuestCount ?? 0);
+    }
+
+    private async Task SubmitAsync()
+    {
+        isSubmitting = true;
+        statusMessage = null;
+        try
+        {
+            var bookingDTO = new BookingDTO
+            {
+                HotelRoomId = booking.HotelRoomId,
+                UserName = booking.GuestName,
+                UserEmail = booking.GuestEmail,
+                CheckInDate = booking.CheckInDate,
+                CheckOutDate = booking.CheckOutDate,
+                NumberOfGuests = booking.NumberOfGuests,
+                SpecialRequests = booking.SpecialRequests,
+                Status = "Confirmed"
+            };
+
+            var createdBooking = await BookingRepository.CreateBooking(bookingDTO);
+            var nights = (int)(booking.CheckOutDate - booking.CheckInDate).TotalDays;
+            var total = RoomData!.MinNightlyRate * nights;
+
+            statusMessage = $"✓ Booking Confirmed! Booking ID: #{createdBooking.Id}";
+            isSuccess = true;
+
+            // Close modal after 2 seconds
+            await Task.Delay(2000);
+            await OnClose.InvokeAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            statusMessage = $"❌ Error: {ex.Message}";
+            isSuccess = false;
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"❌ Error: {ex.Message}";
+            isSuccess = false;
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+
+    private async Task OnCloseModal()
+    {
+        await OnClose.InvokeAsync();
+    }
+
+    private class BookingFormModel
+    {
+        [Required]
+        public int HotelRoomId { get; set; }
+
+        [Required]
+        public DateTime CheckInDate { get; set; }
+
+        [Required]
+        public DateTime CheckOutDate { get; set; }
+
+        [Required]
+        [Range(1, 20)]
+        public int NumberOfGuests { get; set; }
+
+        [Required]
+        [StringLength(100)]
+        public string GuestName { get; set; } = string.Empty;
+
+        [Required]
+        [EmailAddress]
+        public string GuestEmail { get; set; } = string.Empty;
+
+        [Phone]
+        public string? GuestPhone { get; set; }
+
+        public string? SpecialRequests { get; set; }
+    }
+}

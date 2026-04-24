@@ -1,0 +1,251 @@
+﻿@page "/"
+@using Models
+@using Business.Repository.IRepository
+@inject IHotelRoomRepository HotelRoomRepository
+@inject ITestimonialRepository TestimonialRepository
+@inject ISiteSettingsRepository SiteSettingsRepository
+@inject NavigationManager Navigation
+
+<PageTitle>@(siteSettings?.SiteName ?? "Hotelier")</PageTitle>
+
+    <!-- Page Header Start -->
+    <div class="container-fluid page-header mb-5 p-0" style="background-image: url(img/carousel-1.jpg);">
+        <div class="container-fluid page-header-inner py-5">
+            <div class="container text-center pb-5">
+            <h3 class="display-3 text-white mb-3 animated slideInDown">Welcome to Smart Hotel Booking System</h3>
+            </div>
+        </div>
+    </div>
+    <!-- Page Header End -->
+    <!-- Booking Start -->
+    <div class="container-fluid booking pb-5 wow fadeIn" data-wow-delay="0.1s">
+        <div class="container">
+            <div class="bg-white shadow" style="padding: 35px;">
+                <div class="row g-2">
+                    <div class="col-md-10">
+                        <div class="row g-2">
+                            <div class="col-md-3">
+                                <div class="date" id="date1" data-target-input="nearest">
+                                    <input type="date" class="form-control" 
+                                           @bind="checkInDate"
+                                           placeholder="Check in" />
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="date" id="date2" data-target-input="nearest">
+                                    <input type="date" class="form-control" 
+                                           @bind="checkOutDate"
+                                           placeholder="Check out" />
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <select class="form-select" @bind="selectedAdults">
+                                    <option value="1">Adult</option>
+                                    <option value="1">Adult 1</option>
+                                    <option value="2">Adult 2</option>
+                                    <option value="3">Adult 3</option>
+                                    <option value="4">Adult 4</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <select class="form-select" @bind="selectedChildren">
+                                    <option value="0">Child</option>
+                                    <option value="0">Child 0</option>
+                                    <option value="1">Child 1</option>
+                                    <option value="2">Child 2</option>
+                                    <option value="3">Child 3</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-2">
+                        <button class="btn btn-primary w-100" @onclick="SearchRooms">Search</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- Booking End -->
+    <!-- Room Start -->
+    <div class="container-xxl py-5">
+        <div class="container">
+            @if (!string.IsNullOrWhiteSpace(errorMessage))
+            {
+                <div class="alert alert-danger">@errorMessage</div>
+            }
+            <div class="text-center wow fadeInUp" data-wow-delay="0.1s">
+                <h6 class="section-title text-center text-primary text-uppercase">Our Rooms</h6>
+                <h1 class="mb-5">Explore Our <span class="text-primary text-uppercase">Rooms</span></h1>
+            </div>
+            @if (rooms == null)
+            {
+                <div class="text-center py-5">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="sr-only">Loading...</span>
+                    </div>
+                    <p class="mt-2">Loading rooms...</p>
+                </div>
+            }
+            else if (rooms.Count == 0)
+            {
+                <div class="alert alert-info text-center" role="alert">
+                    No rooms available at the moment.
+                </div>
+            }
+            else
+            {
+                <div class="row g-4">
+                    @foreach (var room in rooms)
+                    {
+                        <div class="col-lg-4 col-md-6 wow fadeInUp" data-wow-delay="0.1s">
+                            <div class="room-item shadow rounded overflow-hidden">
+                                <div class="position-relative">
+                                    @if (room.ImageUrls != null && room.ImageUrls.Any())
+                                    {
+                                        <img src="@room.ImageUrls.First()"
+                                             alt="@room.Name"
+                                             class="img-fluid rounded room-list-image" />
+                                    }
+                                    else if (!string.IsNullOrWhiteSpace(room.ImageUrl))
+                                    {
+                                        <img src="@room.ImageUrl"
+                                             alt="@room.Name"
+                                             class="img-fluid rounded room-list-image" />
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">No Image</span>
+                                    }
+                                    <small class="position-absolute start-0 top-100 translate-middle-y bg-primary text-white rounded py-1 px-3 ms-4">$@room.MinNightlyRate-$@room.MaxNightlyRate/Night</small>
+                                </div>
+                                <div class="p-4 mt-2">
+                                    <div class="d-flex justify-content-between mb-3">
+                                        <h5 class="mb-0">@room.Name</h5>
+                                        <div class="ps-2">
+                                            @for (int i = 0; i < (int)room.CustomerRating; i++)
+                                            {
+                                                <small class="fa fa-star text-primary"></small>
+                                            }
+                                            @for (int i = (int)room.CustomerRating; i < 5; i++)
+                                            {
+                                                <small class="fa fa-star text-muted"></small>
+                                            }
+                                        </div>
+                                    </div>
+                                    <div class="d-flex mb-3">
+                                        <small class="border-end me-3 pe-3"><i class="fa fa-bed text-primary me-2"></i>@room.BedCount Bed@(room.BedCount > 1 ? "s" : "")</small>
+                                        @if (room.AmenitiesList != null && room.AmenitiesList.Any())
+                                        {
+                                            @foreach (var amenity in room.AmenitiesList.Take(2))
+                                            {
+                                                <small class="border-end me-3 pe-3">
+                                                    <i class="@amenity.IconName text-primary me-2"></i>@amenity.Name
+                                                </small>
+                                            }
+                                        }
+                                    </div>
+                                    <p class="text-body mb-3">@room.Description</p>
+                                    <div class="d-flex justify-content-between">
+                                        <button class="btn btn-sm btn-primary rounded py-2 px-4" @onclick="(() => ViewRoomDetail(room.Id))">View Detail</button>
+                                        <button class="btn btn-sm btn-dark rounded py-2 px-4" @onclick="(() => BookRoom(room.Id))">Book Now</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+    <!-- Room End -->
+    <!-- Testimonial Start -->
+    <div class="container-xxl testimonial mt-5 py-5 bg-dark wow zoomIn" data-wow-delay="0.1s" style="margin-bottom: 90px;">
+        <div class="container">
+            @if (testimonials == null || testimonials.Count == 0)
+            {
+                <div class="text-center text-white py-5">
+                    <p>No testimonials available at the moment.</p>
+                </div>
+            }
+            else
+            {
+                <div class="owl-carousel testimonial-carousel py-5">
+                    @foreach (var testimonial in testimonials)
+                    {
+                        <div class="testimonial-item position-relative bg-white rounded overflow-hidden">
+                            <p>@testimonial.TestimonialText</p>
+                            <div class="d-flex align-items-center">
+                                @if (!string.IsNullOrEmpty(testimonial.ImageUrl))
+                                {
+                                    <img class="img-fluid flex-shrink-0 rounded" src="@testimonial.ImageUrl" style="width: 45px; height: 45px;" alt="@testimonial.ClientName">
+                                }
+                                else
+                                {
+                                    <div class="img-fluid flex-shrink-0 rounded bg-secondary d-flex align-items-center justify-content-center" style="width: 45px; height: 45px;">
+                                        <i class="fa fa-user text-white"></i>
+                                    </div>
+                                }
+                                <div class="ps-3">
+                                    <h6 class="fw-bold mb-1">@testimonial.ClientName</h6>
+                                    <small>@testimonial.Profession</small>
+                                </div>
+                            </div>
+                            <i class="fa fa-quote-right fa-3x text-primary position-absolute end-0 bottom-0 me-4 mb-n1"></i>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+    <!-- Testimonial End -->
+
+@code {
+    private List<HotelRoomDTO>? rooms;
+    private List<TestimonialDTO>? testimonials;
+    private SiteSettingsDTO? siteSettings;
+    private string? errorMessage;
+
+    // Booking form properties
+    private DateTime checkInDate = DateTime.Today.AddDays(1);
+    private DateTime checkOutDate = DateTime.Today.AddDays(2);
+    private int selectedAdults = 1;
+    private int selectedChildren = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // Load site settings
+            siteSettings = await SiteSettingsRepository.GetSiteSettings();
+
+            // Load all available rooms
+            var roomsEnumerable = await HotelRoomRepository.GetAllHotelRooms();
+            rooms = roomsEnumerable.ToList();
+
+            // Load testimonials
+            var testimonialsEnumerable = await TestimonialRepository.GetActiveTestimonials();
+            testimonials = testimonialsEnumerable.ToList();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading page data: {ex.Message}";
+            rooms = new List<HotelRoomDTO>();
+            testimonials = new List<TestimonialDTO>();
+        }
+    }
+
+    private void SearchRooms()
+    {
+        Navigation.NavigateTo($"/rooms?occupancy={selectedAdults + selectedChildren}");
+    }
+
+    private void ViewRoomDetail(int roomId)
+    {
+        Navigation.NavigateTo($"/room-detail/{roomId}");
+    }
+
+    private void BookRoom(int roomId)
+    {
+        Navigation.NavigateTo($"/book?roomId={roomId}");
+    }
+}
